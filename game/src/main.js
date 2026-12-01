@@ -120,8 +120,11 @@ if (shot) {
   const state = world.state;
   fx.aimX = state.player.x + Math.cos(state.player.angle) * 150;
   fx.aimY = state.player.y + Math.sin(state.player.angle) * 150;
-  renderer.draw(state, screen, fx, Math.max(best, state.score), state.timeAlive);
-  renderer.draw(state, screen, fx, Math.max(best, state.score), state.timeAlive);
+  // A returning player's best, ahead of the staged score, as a real
+  // profile would show mid-run.
+  const shotBest = state.score + 12450;
+  renderer.draw(state, screen, fx, shotBest, state.timeAlive);
+  renderer.draw(state, screen, fx, shotBest, state.timeAlive);
   window.__merapiWarden = { world, screen };
   window.__shotReady = true;
 } else {

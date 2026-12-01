@@ -479,8 +479,11 @@ export function createWorld(random) {
       vy = enemy.vy;
     }
 
-    enemy.x = clamp(enemy.x + (vx + state.windX * 0.3) * STEP, ARENA.left + 8, ARENA.right - 8);
-    enemy.y = clamp(enemy.y + vy * STEP, ARENA.top + 8, ARENA.bottom - 8);
+    // Keep sprites inside the arena walls: a spirit half over the border
+    // reads as a clipping bug, so the clamp respects the sprite's bulk.
+    const inset = Math.min(30, enemy.radius * 0.72);
+    enemy.x = clamp(enemy.x + (vx + state.windX * 0.3) * STEP, ARENA.left + inset, ARENA.right - inset);
+    enemy.y = clamp(enemy.y + vy * STEP, ARENA.top + inset, ARENA.bottom - inset);
     if (enemy.kind !== KIND_SHARD && enemy.kind !== KIND_BOSS) { enemy.vx = vx; enemy.vy = vy; }
 
     // Lava sears spirits as well: baiting a bulwark into a pool is a real tactic.

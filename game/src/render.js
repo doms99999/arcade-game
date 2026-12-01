@@ -704,7 +704,12 @@ export function createRenderer(canvas) {
     context.restore();
   }
 
-  function drawHud(state, best) {
+  function hudChip(x, y, w, h) {
+    context.fillStyle = 'rgba(13,5,8,0.72)';
+    context.fillRect(x, y, w, h);
+  }
+
+  function drawHud(state, best, screen) {
     // Lives, top-left corner.
     text('LIVES', 118, 20, 15, PALETTE.hudDim, 'left', FONT_BODY);
     for (let i = 0; i < state.lives; i += 1) drawLifeIcon(44 + i * 34, 46);
@@ -724,16 +729,19 @@ export function createRenderer(canvas) {
     text(String(state.wave), FIELD.width - 44, 46, 44, PALETTE.hudInk, 'right');
     // Best score, small under the wave.
     text(`BEST ${best}`, FIELD.width - 44, 76, 16, PALETTE.hudDim, 'right', FONT_BODY);
-    // Weapon pips and blast charms, bottom-left.
+    // Weapon pips and blast charms, bottom-left, on a backing chip so a
+    // spirit drifting over the corner never eats the readout.
+    hudChip(32, FIELD.height - 66, 252, 52);
     text('WEAPON', 44, FIELD.height - 52, 14, PALETTE.hudDim, 'left', FONT_BODY);
     for (let i = 0; i < 4; i += 1) {
       context.fillStyle = i < state.player.weapon ? '#3affc8' : 'rgba(255,243,224,0.2)';
       context.fillRect(44 + i * 26, FIELD.height - 38, 20, 10);
     }
     text(`BLAST ×${state.player.bombs}`, 170, FIELD.height - 44, 19, '#ff5c8a', 'left');
-    // Modifier tag, bottom centre-left.
+    // Modifier tag, bottom centre, large enough to survive a thumbnail.
     if (state.modifier > 0) {
-      text(MODIFIERS[state.modifier].name, FIELD.width / 2, FIELD.height - 44, 19, '#ffc23a');
+      hudChip(FIELD.width / 2 - 130, FIELD.height - 62, 260, 36);
+      text(MODIFIERS[state.modifier].name, FIELD.width / 2, FIELD.height - 44, 24, '#ffc23a');
     }
     // make.fun wordmark, bottom-right corner.
     context.save();
@@ -747,9 +755,11 @@ export function createRenderer(canvas) {
     context.fill();
     context.restore();
     text('make.fun', FIELD.width - 44, FIELD.height - 44, 19, PALETTE.hudInk, 'right');
-    // Boss health bar under the HUD, clear of the chain meter above it.
-    if (state.boss) {
+    // Boss health bar under the HUD, clear of the chain meter above it,
+    // on a backing chip so stray bolts never strike through the name.
+    if (state.boss && screen !== SCREEN_OVER) {
       const w = 560;
+      hudChip(FIELD.width / 2 - w / 2 - 10, 104, w + 20, 44);
       text('THE ASHEN MAW', FIELD.width / 2, 118, 18, '#ff8a5c');
       context.fillStyle = 'rgba(0,0,0,0.55)';
       context.fillRect(FIELD.width / 2 - w / 2, 130, w, 12);
@@ -759,9 +769,11 @@ export function createRenderer(canvas) {
       context.lineWidth = 1.5;
       context.strokeRect(FIELD.width / 2 - w / 2, 130, w, 12);
     }
-    // Wave 1 keeps the control strip on screen while the rule is learned.
-    if (state.wave === 1 && state.waveState === 'active') {
-      text(CONTROL_LINE, FIELD.width / 2, FIELD.height - 72, 20, PALETTE.hudInk, 'center', FONT_BODY);
+    // Waves 1-2 keep the control strip on screen while the rule is learned,
+    // set large on a chip so it survives thumbnail size.
+    if (state.wave <= 2 && state.waveState === 'active') {
+      hudChip(FIELD.width / 2 - 330, FIELD.height - 108, 660, 38);
+      text(CONTROL_LINE, FIELD.width / 2, FIELD.height - 89, 25, PALETTE.hudInk, 'center', FONT_BODY);
     }
   }
 
@@ -814,7 +826,7 @@ export function createRenderer(canvas) {
     panel(240, 108, 800, 520);
     text(GAME_TITLE, FIELD.width / 2, 172, 84, PALETTE.accent);
     text(GAME_TAGLINE, FIELD.width / 2, 222, 21, PALETTE.hudInk, 'center', FONT_BODY);
-    text('12 waves · 6 ash-spirit kinds · 4 weapons · boss every 4th wave', FIELD.width / 2, 252, 19, '#ffc23a', 'center', FONT_BODY);
+    text('12 waves · 6 ash-spirit kinds · 4 weapon levels · boss every 4th wave', FIELD.width / 2, 252, 19, '#ffc23a', 'center', FONT_BODY);
     text('Graze ember fire and dash through spirits to chain your multiplier to ×9', FIELD.width / 2, 278, 18, PALETTE.hudDim, 'center', FONT_BODY);
     const legend = [KIND_IMP, KIND_MOTH, KIND_SPLITTER, KIND_SNIPER, KIND_DASHER, KIND_BULWARK];
     legend.forEach((kind, i) => {
@@ -839,9 +851,13 @@ export function createRenderer(canvas) {
   }
 
   function drawGameOver(state, best) {
-    context.fillStyle = 'rgba(10,3,6,0.62)';
+    context.fillStyle = 'rgba(10,3,6,0.8)';
     context.fillRect(0, 0, FIELD.width, FIELD.height);
-    panel(300, 120, 680, 480);
+    context.fillStyle = 'rgba(18,6,10,0.96)';
+    context.fillRect(300, 120, 680, 480);
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 3;
+    context.strokeRect(300, 120, 680, 480);
     text('GAME OVER', FIELD.width / 2, 196, 96, PALETTE.danger);
     text(`DESTROYED BY ${state.deathCause || 'THE MOUNTAIN'}`, FIELD.width / 2, 252, 23, PALETTE.hudInk, 'center', FONT_BODY);
     text('FINAL SCORE', FIELD.width / 2, 300, 20, PALETTE.hudDim, 'center', FONT_BODY);
@@ -874,7 +890,7 @@ export function createRenderer(canvas) {
     drawBullets(state);
     drawPlayer(state, time);
     drawParticles(state);
-    drawFloaters(state);
+    if (screen !== SCREEN_OVER) drawFloaters(state);
     // Aim reticle: the mouse made visible.
     if (screen === SCREEN_PLAY && state.player.alive) {
       context.strokeStyle = 'rgba(255,243,224,0.85)';
@@ -893,7 +909,7 @@ export function createRenderer(canvas) {
       context.lineTo(fx.aimX, fx.aimY + 15);
       context.stroke();
     }
-    drawHud(state, best);
+    drawHud(state, best, screen);
     drawBanner(state);
     if (fx.flash > 0) {
       context.fillStyle = `rgba(255,59,48,${Math.min(0.4, fx.flash)})`;

@@ -144,49 +144,51 @@ function playUntil(world, pilot, done, maxSteps) {
 }
 
 function stageEarly(world) {
-  world.reset();
-  // Let the first imps gather before opening fire, so the frame holds the
-  // whole wave-1 lesson at once: spirits inbound, bolts flying, chain lit.
+  // Wave 2, mid-lesson: imps and the first moths on screen together, bolts
+  // in flight, the control strip still up — dense enough to read at
+  // thumbnail size, simple enough to teach the rule at a glance. The pilot
+  // holds fire while the wave gathers, then opens up into the crowd.
   const gatherPilot = (state) => {
     const input = strongPilot(state);
-    input.firing = state.enemies.length >= 4;
+    if (state.wave === 2 && state.enemies.length < 6) input.firing = false;
     return input;
   };
-  playUntil(world, gatherPilot, (s) => (
-    s.wave === 1 && s.waveState === 'active' && s.enemies.length >= 4
-  ), 60 * 30);
-  playUntil(world, strongPilot, (s) => {
-    const clearOfLava = LAVA_POOLS.every((pool) => {
-      const d = Math.hypot(s.player.x - pool.x, s.player.y - pool.y);
-      return d > pool.r * s.lavaScale + 26;
-    });
-    return s.wave === 1 && s.bullets.length >= 3 && s.kills >= 1
-      && s.enemies.length >= 3 && clearOfLava;
-  }, 60 * 20);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    world.reset();
+    const reached = playUntil(world, gatherPilot, (s) => {
+      const clearOfLava = LAVA_POOLS.every((pool) => {
+        const d = Math.hypot(s.player.x - pool.x, s.player.y - pool.y);
+        return d > pool.r * s.lavaScale + 30;
+      });
+      const kinds = new Set(s.enemies.map((e) => e.kind));
+      return s.wave === 2 && s.waveState === 'active' && s.enemies.length >= 5
+        && kinds.size >= 2 && s.bullets.length >= 4 && s.kills >= 6 && clearOfLava;
+    }, 60 * 60);
+    if (reached && world.state.wave === 2) return SCREEN_PLAY;
+  }
   return SCREEN_PLAY;
 }
 
 function stageCover(world) {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
     world.reset();
     const reached = playUntil(world, strongPilot, (s) => {
       const kinds = new Set(s.enemies.map((e) => e.kind));
       const p = s.player;
-      const central = Math.abs(p.x - FIELD.width / 2) < 300 && p.y > 230 && p.y < 570;
+      const central = Math.abs(p.x - FIELD.width / 2) < 300 && p.y > 250 && p.y < 560;
+      // The cover must prove the scoring system, not just show it: a high
+      // chain with a risk floater (graze, phase kill, point blank) live
+      // on screen, a bolt stream in flight, and nothing touching the HUD.
+      const riskFloater = s.floaters.some((f) => (
+        f.life > 0.35 && (f.text.includes('GRAZE') || f.text.includes('PHASE') || f.text.includes('POINT'))
+      ));
+      const hudClear = s.enemies.every((e) => !(e.x < 300 && e.y > 620) && e.y > 150);
       return s.wave >= 7 && s.waveState === 'active' && s.enemies.length >= 9
         && kinds.size >= 4 && s.ebullets.length >= 2 && central
-        && s.multiplier >= 4 && s.score > 6000 && p.alive;
+        && s.multiplier >= 7 && riskFloater && s.bullets.length >= 5
+        && hudClear && s.score > 6000 && p.alive;
     }, MAX_STEPS);
-    if (reached && !world.state.over) {
-      // Hunt a frame with the dash trail or a burst of particles in it,
-      // and a visible stream of bolts in flight.
-      for (let i = 0; i < 50; i += 1) {
-        world.step(strongPilot(world.state));
-        const lively = world.state.player.dashT > 0 || world.state.particles.length > 26;
-        if (lively && world.state.bullets.length >= 4) break;
-      }
-      return SCREEN_PLAY;
-    }
+    if (reached && !world.state.over) return SCREEN_PLAY;
   }
   return SCREEN_PLAY;
 }
@@ -197,11 +199,16 @@ function stageBoss(world) {
     // Run in from wave 6 so the score, weapon and chain on the HUD are
     // earned by play, not staged numbers.
     world.startWave(6);
-    const reached = playUntil(world, strongPilot, (s) => (
-      s.wave === 8 && s.boss && s.player.alive && s.boss.hp < s.boss.maxHp * 0.8
-      && s.boss.hp > s.boss.maxHp * 0.45 && s.ebullets.length >= 8
-      && s.enemies.length >= 3 && s.boss.y > 245
-    ), MAX_STEPS);
+    const reached = playUntil(world, strongPilot, (s) => {
+      if (!(s.wave === 8 && s.boss && s.player.alive && s.boss.hp < s.boss.maxHp * 0.8
+        && s.boss.hp > s.boss.maxHp * 0.45 && s.ebullets.length >= 8
+        && s.enemies.length >= 3 && s.boss.y > 245)) return false;
+      // The warden's bolts should be flying at the Maw, not past it.
+      const toBoss = Math.atan2(s.boss.y - s.player.y, s.boss.x - s.player.x);
+      let diff = Math.abs(toBoss - s.player.angle) % (Math.PI * 2);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      return diff < 0.35 && s.bullets.length >= 4;
+    }, MAX_STEPS);
     if (reached && !world.state.over) {
       world.state.lives = Math.min(world.state.lives, 2);
       return SCREEN_PLAY;

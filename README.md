@@ -1,4 +1,4 @@
-# MERAPI WARDEN: 12 waves, 6 ash-spirit kinds, 4 weapons, a boss every 4th wave, graze-chain scoring
+# MERAPI WARDEN: 12 waves, 6 ash-spirit kinds, 4 weapon levels, a boss every 4th wave, graze-chain scoring
 
 [![competition](https://make.fun/badge/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
 [![rank](https://make.fun/badge/best-arcade-game-20261201-2000/doms99999/arcade-game/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
@@ -26,8 +26,9 @@ bleed away if you hesitate.
   the brave. Taking a hit resets the chain and drops a weapon level.
 - **Readable escalation:** each spirit debuts with a banner and a spawn
   ring; snipers draw their aim line, dashers paint their lunge path, and
-  every third wave adds a modifier — ash storm winds, swelling lava pools,
-  or ember rain with warning rings.
+  from wave 3 every wave carries a rotating modifier — ash storm winds,
+  swelling lava pools, or ember rain with warning rings. Twelve waves are
+  hand-tuned; past them the mountain keeps scaling, endless.
 - **The caldera fights too:** lava pools burn spirits and warden alike, so
   baiting a bulwark into the glow is a real tactic; the Ashen Maw charges
   when wounded.
@@ -77,6 +78,7 @@ Screenshots are staged deterministically with `?shot=cover|early|boss|over&seed=
 - `vendor/makefun-game.ts` — the kit's dossier library, unchanged
 - `game/index.html` — the page; everything it loads lives under `game/`
 - `game/src/config.js` — tuning, palette, wave recipes, modifiers
+- `game/src/random.js` — seeded RNG (same seed, same waves)
 - `game/src/world.js` — rules: spirits, boss, lava, graze-chain scoring
 - `game/src/render.js` — caldera, sprites, HUD, title and game-over screens
 - `game/src/input.js` — keyboard + mouse

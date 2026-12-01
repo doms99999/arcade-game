@@ -1,0 +1,907 @@
+// Drawing only: the world's state and the current screen in, pixels out.
+// The 1280x720 caldera is scaled to fit the window and centred, the margin
+// filled with the night sky. Every ash spirit is a bold vector sprite with
+// its own silhouette and colour, readable at a glance and at thumbnail size;
+// the HUD keeps the score huge at the top, lives in the top-left corner and
+// the wave at the top-right, exactly where an arcade eye expects them.
+import {
+  CONTROL_LINE, ENEMIES, FIELD, FONT, FONT_BODY, GAME_TAGLINE, GAME_TITLE,
+  KIND_BOSS, KIND_BULWARK, KIND_DASHER, KIND_IMP, KIND_MOTH, KIND_SHARD,
+  KIND_SNIPER, KIND_SPLITTER, LAVA_POOLS, MODIFIERS, PALETTE, PICKUPS,
+  PICK_BOMB, PICK_CORE, PICK_LIFE, PICK_PRISM, PICK_SHIELD, fitView,
+  waveHeadline,
+} from './config.js';
+
+export const SCREEN_TITLE = 'title';
+export const SCREEN_PLAY = 'play';
+export const SCREEN_PAUSED = 'paused';
+export const SCREEN_OVER = 'over';
+
+const ARENA = {
+  left: FIELD.margin,
+  right: FIELD.width - FIELD.margin,
+  top: FIELD.hud + 14,
+  bottom: FIELD.height - FIELD.margin,
+};
+
+export function createRenderer(canvas) {
+  const context = canvas.getContext('2d');
+  const view = { scale: 1, x: 0, y: 0 };
+
+  function resize() {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(window.innerWidth * ratio);
+    canvas.height = Math.round(window.innerHeight * ratio);
+    const fitted = fitView(window.innerWidth, window.innerHeight);
+    view.scale = fitted.scale * ratio;
+    view.x = fitted.x * ratio;
+    view.y = fitted.y * ratio;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function text(str, x, y, size, color, align = 'center', font = FONT) {
+    context.font = `${size}px ${font}`;
+    context.textAlign = align;
+    context.textBaseline = 'middle';
+    context.fillStyle = color;
+    context.fillText(str, x, y);
+  }
+
+  function drawBackdrop(state, time) {
+    const sky = context.createLinearGradient(0, 0, 0, FIELD.height);
+    sky.addColorStop(0, PALETTE.skyTop);
+    sky.addColorStop(1, PALETTE.skyBottom);
+    context.fillStyle = sky;
+    context.fillRect(0, 0, FIELD.width, FIELD.height);
+    // The volcano ridge silhouetted behind the HUD band.
+    context.fillStyle = '#1d0a10';
+    context.beginPath();
+    context.moveTo(0, FIELD.hud + 14);
+    context.lineTo(300, 34);
+    context.lineTo(520, 58);
+    context.lineTo(640, 18);
+    context.lineTo(770, 56);
+    context.lineTo(980, 32);
+    context.lineTo(1280, FIELD.hud + 14);
+    context.closePath();
+    context.fill();
+    // Lava seams glowing on the ridge slopes, clear of the HUD labels.
+    context.strokeStyle = PALETTE.lava;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(330, 40);
+    context.lineTo(368, 62);
+    context.moveTo(930, 38);
+    context.lineTo(898, 60);
+    context.stroke();
+    // Caldera floor.
+    context.fillStyle = PALETTE.floor;
+    context.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+    context.strokeStyle = PALETTE.floorLine;
+    context.lineWidth = 1;
+    for (let x = ARENA.left + 64; x < ARENA.right; x += 64) {
+      context.beginPath();
+      context.moveTo(x, ARENA.top);
+      context.lineTo(x, ARENA.bottom);
+      context.stroke();
+    }
+    for (let y = ARENA.top + 64; y < ARENA.bottom; y += 64) {
+      context.beginPath();
+      context.moveTo(ARENA.left, y);
+      context.lineTo(ARENA.right, y);
+      context.stroke();
+    }
+    // A soft hearth-glow at the caldera's heart and fixed floor cracks.
+    const hearth = context.createRadialGradient(640, 400, 40, 640, 400, 520);
+    hearth.addColorStop(0, 'rgba(255,122,47,0.10)');
+    hearth.addColorStop(1, 'rgba(255,122,47,0)');
+    context.fillStyle = hearth;
+    context.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+    context.strokeStyle = 'rgba(255,122,47,0.28)';
+    context.lineWidth = 2;
+    const cracks = [
+      [[300, 330], [380, 360], [430, 340]], [[860, 330], [920, 370], [990, 350]],
+      [[520, 480], [580, 510], [660, 495]], [[380, 520], [420, 560], [400, 600]],
+      [[900, 500], [860, 545], [890, 590]], [[640, 180], [610, 220], [650, 255]],
+    ];
+    for (const crack of cracks) {
+      context.beginPath();
+      context.moveTo(crack[0][0], crack[0][1]);
+      context.lineTo(crack[1][0], crack[1][1]);
+      context.lineTo(crack[2][0], crack[2][1]);
+      context.stroke();
+    }
+    drawLavaPools(state, time);
+    // Drifting ash motes.
+    context.fillStyle = 'rgba(232,227,213,0.35)';
+    for (let i = 0; i < 40; i += 1) {
+      const ax = ((i * 173 + time * (12 + (i % 5) * 4) + state.windX * time * 0.4) % 1280 + 1280) % 1280;
+      const ay = ((i * 97 + time * 22) % 620) + 90;
+      context.fillRect(ax, ay, 3, 3);
+    }
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 3;
+    context.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
+  }
+
+  // Irregular pool outlines: five overlapping lobes per pool, fixed offsets
+  // per pool so the caldera floor never shimmers between frames.
+  const POOL_LOBES = [
+    [0, 0, 1], [-0.62, 0.18, 0.55], [0.6, -0.12, 0.6], [0.12, 0.42, 0.5], [-0.2, -0.38, 0.45],
+  ];
+
+  function drawLavaPools(state, time) {
+    for (const pool of LAVA_POOLS) {
+      const r = pool.r * state.lavaScale;
+      const pulse = 0.88 + Math.sin(time * 2.4 + pool.x) * 0.12;
+      context.save();
+      context.translate(pool.x, pool.y);
+      // Dark crust rim under the glow.
+      context.fillStyle = '#17060a';
+      for (const [ox, oy, s] of POOL_LOBES) {
+        context.beginPath();
+        context.ellipse(ox * r, oy * r * 0.62, r * s * 1.12, r * s * 0.72, 0, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.globalAlpha = pulse;
+      for (const [ox, oy, s] of POOL_LOBES) {
+        const grad = context.createRadialGradient(ox * r, oy * r * 0.62, 2, ox * r, oy * r * 0.62, r * s);
+        grad.addColorStop(0, PALETTE.lavaHot);
+        grad.addColorStop(0.55, PALETTE.lava);
+        grad.addColorStop(1, 'rgba(200,50,15,0.85)');
+        context.fillStyle = grad;
+        context.beginPath();
+        context.ellipse(ox * r, oy * r * 0.62, r * s, r * s * 0.64, 0, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.globalAlpha = 1;
+      // Bright cracks across the crust.
+      context.strokeStyle = 'rgba(255,233,138,0.85)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(-r * 0.6, -r * 0.1);
+      context.lineTo(-r * 0.15, r * 0.08);
+      context.lineTo(r * 0.3, -r * 0.16);
+      context.moveTo(-r * 0.15, r * 0.08);
+      context.lineTo(r * 0.05, r * 0.3);
+      context.stroke();
+      context.restore();
+    }
+  }
+
+  function drawWarnings(state) {
+    for (const w of state.warnings) {
+      const def = ENEMIES[w.kind];
+      const p = 1 - w.t / 0.7;
+      context.strokeStyle = def.color;
+      context.lineWidth = 3;
+      context.globalAlpha = 0.35 + p * 0.65;
+      context.beginPath();
+      context.arc(w.x, w.y, 26 - p * 12, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(w.x, w.y - 10);
+      context.lineTo(w.x + 8, w.y);
+      context.lineTo(w.x, w.y + 10);
+      context.lineTo(w.x - 8, w.y);
+      context.closePath();
+      context.fillStyle = def.color;
+      context.fill();
+      context.globalAlpha = 1;
+    }
+    for (const ember of state.embers) {
+      if (ember.struck) {
+        context.fillStyle = 'rgba(255,194,58,0.28)';
+        context.beginPath();
+        context.arc(ember.x, ember.y, 48, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = 'rgba(255,233,138,0.9)';
+        context.lineWidth = 3;
+        context.beginPath();
+        context.arc(ember.x, ember.y, 48, 0, Math.PI * 2);
+        context.stroke();
+      } else {
+        context.strokeStyle = '#ffc23a';
+        context.lineWidth = 3;
+        context.beginPath();
+        context.arc(ember.x, ember.y, 48 * (ember.t / 0.85) + 8, 0, Math.PI * 2);
+        context.stroke();
+        text('!', ember.x, ember.y, 26, '#ffc23a');
+      }
+    }
+  }
+
+  function spriteBody(enemy, drawShape) {
+    const def = ENEMIES[enemy.kind];
+    context.save();
+    context.translate(enemy.x, enemy.y);
+    context.scale(1.14, 1.14);
+    context.shadowColor = def.glow;
+    context.shadowBlur = 14;
+    drawShape(def);
+    context.restore();
+    if (enemy.flash > 0) {
+      context.save();
+      context.translate(enemy.x, enemy.y);
+      context.globalAlpha = Math.min(0.55, enemy.flash * 6);
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(0, 0, enemy.radius * 0.55, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+    if ((enemy.kind === KIND_BULWARK || enemy.kind === KIND_SPLITTER || enemy.kind === KIND_SNIPER) && enemy.hp < enemy.maxHp) {
+      const w = enemy.radius * 2;
+      context.fillStyle = 'rgba(0,0,0,0.55)';
+      context.fillRect(enemy.x - w / 2, enemy.y - enemy.radius - 12, w, 5);
+      context.fillStyle = def.color;
+      context.fillRect(enemy.x - w / 2, enemy.y - enemy.radius - 12, w * (enemy.hp / enemy.maxHp), 5);
+    }
+  }
+
+  function drawImp(enemy, time) {
+    spriteBody(enemy, (def) => {
+      context.rotate(enemy.angle);
+      const flicker = 1 + Math.sin(time * 14 + enemy.phase) * 0.12;
+      context.fillStyle = def.color;
+      context.beginPath();
+      context.moveTo(18 * flicker, 0);
+      context.lineTo(-10, -13);
+      context.lineTo(-5, 0);
+      context.lineTo(-10, 13);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#fff3e0';
+      context.beginPath();
+      context.arc(4, 0, 4.5, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+
+  function drawMoth(enemy, time) {
+    spriteBody(enemy, (def) => {
+      const flap = Math.sin(time * 16 + enemy.phase) * 0.5;
+      context.rotate(enemy.angle);
+      context.fillStyle = def.color;
+      context.beginPath();
+      context.ellipse(-2, -13, 14, 7 + flap * 4, -0.5, 0, Math.PI * 2);
+      context.ellipse(-2, 13, 14, 7 - flap * 4, 0.5, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#8a7a5c';
+      context.beginPath();
+      context.ellipse(2, 0, 12, 6, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#ff3b30';
+      context.beginPath();
+      context.arc(8, -2.5, 2.4, 0, Math.PI * 2);
+      context.arc(8, 2.5, 2.4, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+
+  function drawSplitter(enemy) {
+    spriteBody(enemy, (def) => {
+      context.rotate(enemy.t * 0.7);
+      context.fillStyle = def.color;
+      context.beginPath();
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        const px = Math.cos(a) * 24;
+        const py = Math.sin(a) * 24;
+        if (i === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      }
+      context.closePath();
+      context.fill();
+      context.strokeStyle = '#7a3b12';
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(-14, -8);
+      context.lineTo(0, 2);
+      context.lineTo(14, -6);
+      context.moveTo(0, 2);
+      context.lineTo(2, 14);
+      context.stroke();
+      context.fillStyle = '#fff3e0';
+      context.beginPath();
+      context.arc(0, -2, 5, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+
+  function drawShard(enemy) {
+    spriteBody(enemy, (def) => {
+      context.rotate(enemy.angle);
+      context.fillStyle = def.color;
+      context.beginPath();
+      context.moveTo(11, 0);
+      context.lineTo(-7, -7);
+      context.lineTo(-3, 0);
+      context.lineTo(-7, 7);
+      context.closePath();
+      context.fill();
+    });
+  }
+
+  function drawSniper(enemy) {
+    if (enemy.mode === 1) {
+      context.save();
+      context.strokeStyle = 'rgba(255,59,48,0.75)';
+      context.lineWidth = 2;
+      context.setLineDash([8, 7]);
+      context.beginPath();
+      context.moveTo(enemy.x, enemy.y);
+      context.lineTo(enemy.aimX, enemy.aimY);
+      context.stroke();
+      context.restore();
+    }
+    spriteBody(enemy, (def) => {
+      context.rotate(enemy.angle);
+      context.fillStyle = def.color;
+      context.beginPath();
+      for (let i = 0; i < 5; i += 1) {
+        const a = (i / 5) * Math.PI * 2;
+        const px = Math.cos(a) * 18;
+        const py = Math.sin(a) * 18;
+        if (i === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      }
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#22304a';
+      context.beginPath();
+      context.arc(0, 0, 8, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = enemy.mode === 1 ? '#ff3b30' : '#e6eef8';
+      context.beginPath();
+      context.arc(2, 0, 4, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = def.color;
+      context.fillRect(14, -3, 14, 6);
+    });
+  }
+
+  function drawDasher(enemy) {
+    if (enemy.mode === 1) {
+      context.save();
+      context.strokeStyle = 'rgba(255,59,48,0.8)';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(enemy.x, enemy.y);
+      context.lineTo(enemy.x + enemy.aimX * 190, enemy.y + enemy.aimY * 190);
+      context.stroke();
+      context.restore();
+    }
+    spriteBody(enemy, (def) => {
+      context.rotate(enemy.angle);
+      const shake = enemy.mode === 1 ? Math.sin(enemy.t * 60) * 2 : 0;
+      context.translate(shake, 0);
+      context.fillStyle = def.color;
+      context.beginPath();
+      context.moveTo(22, 0);
+      context.lineTo(-8, -14);
+      context.lineTo(-14, 0);
+      context.lineTo(-8, 14);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#ffd23a';
+      context.beginPath();
+      context.moveTo(22, 0);
+      context.lineTo(2, -5);
+      context.lineTo(2, 5);
+      context.closePath();
+      context.fill();
+    });
+  }
+
+  function drawBulwark(enemy) {
+    spriteBody(enemy, (def) => {
+      context.rotate(enemy.t * 0.25);
+      context.fillStyle = '#3a2a5e';
+      context.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        const px = Math.cos(a) * 30;
+        const py = Math.sin(a) * 30;
+        if (i === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      }
+      context.closePath();
+      context.fill();
+      context.fillStyle = def.color;
+      context.beginPath();
+      context.arc(0, 0, 13, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fff3e0';
+      context.beginPath();
+      context.arc(0, 0, 5.5, 0, Math.PI * 2);
+      context.fill();
+    });
+    // The obsidian face: a bright arc on the side turned toward the warden.
+    context.save();
+    context.translate(enemy.x, enemy.y);
+    context.rotate(enemy.angle);
+    context.strokeStyle = '#c4a6ff';
+    context.lineWidth = 6;
+    context.beginPath();
+    context.arc(0, 0, 33, -0.95, 0.95);
+    context.stroke();
+    context.restore();
+  }
+
+  function drawBoss(enemy, time) {
+    spriteBody(enemy, (def) => {
+      // A maw, not a sun: the body turns to face the warden, the jaw wedge
+      // opens toward them, teeth line both jaws and the throat-core burns
+      // at the back. Spikes ride the rear arc only.
+      const jaw = 0.62 + Math.sin(time * 2.4) * 0.18;
+      context.rotate(enemy.angle);
+      context.fillStyle = '#571f10';
+      context.beginPath();
+      context.arc(0, 0, 58, jaw, Math.PI * 2 - jaw);
+      context.lineTo(0, 0);
+      context.closePath();
+      context.fill();
+      context.fillStyle = def.color;
+      for (let i = 0; i < 7; i += 1) {
+        const a = jaw + 0.35 + (i / 6) * (Math.PI * 2 - jaw * 2 - 0.7);
+        context.save();
+        context.rotate(a);
+        context.beginPath();
+        context.moveTo(56, -8);
+        context.lineTo(76, 0);
+        context.lineTo(56, 8);
+        context.closePath();
+        context.fill();
+        context.restore();
+      }
+      // Teeth along both jaw edges, pointing into the mouth.
+      context.fillStyle = '#fff3e0';
+      for (const side of [1, -1]) {
+        for (let i = 0; i < 4; i += 1) {
+          const d = 20 + i * 11;
+          const spread = Math.tan(jaw) * d * 0.92;
+          context.beginPath();
+          context.moveTo(d, side * spread);
+          context.lineTo(d + 7, side * (spread - 2));
+          context.lineTo(d + 2, side * (spread - 11));
+          context.closePath();
+          context.fill();
+        }
+      }
+      // The burning throat-core.
+      const coreGrad = context.createRadialGradient(-8, 0, 2, -8, 0, 26);
+      coreGrad.addColorStop(0, '#fff6dd');
+      coreGrad.addColorStop(0.5, PALETTE.lavaHot);
+      coreGrad.addColorStop(1, PALETTE.lava);
+      context.fillStyle = coreGrad;
+      context.beginPath();
+      context.arc(-8, 0, 20, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fffdf4';
+      context.beginPath();
+      context.arc(-8, 0, 7, 0, Math.PI * 2);
+      context.fill();
+      // Eyes above the jaw hinge.
+      context.fillStyle = '#ffd23a';
+      context.beginPath();
+      context.arc(6, -34, 5, 0, Math.PI * 2);
+      context.arc(6, 34, 5, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+
+  function drawEnemy(enemy, time) {
+    if (enemy.kind === KIND_IMP) drawImp(enemy, time);
+    else if (enemy.kind === KIND_MOTH) drawMoth(enemy, time);
+    else if (enemy.kind === KIND_SPLITTER) drawSplitter(enemy);
+    else if (enemy.kind === KIND_SHARD) drawShard(enemy);
+    else if (enemy.kind === KIND_SNIPER) drawSniper(enemy);
+    else if (enemy.kind === KIND_DASHER) drawDasher(enemy);
+    else if (enemy.kind === KIND_BULWARK) drawBulwark(enemy);
+    else if (enemy.kind === KIND_BOSS) drawBoss(enemy, time);
+  }
+
+  function drawPickups(state, time) {
+    const labelled = [];
+    for (const item of state.pickups) {
+      const def = PICKUPS[item.kind];
+      const bob = Math.sin(time * 5 + item.x * 0.05) * 3;
+      const blink = item.life < 2 ? (Math.sin(time * 18) > 0 ? 1 : 0.25) : 1;
+      context.save();
+      context.translate(item.x, item.y + bob);
+      context.globalAlpha = blink;
+      context.shadowColor = def.color;
+      context.shadowBlur = 12;
+      context.strokeStyle = def.color;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, 0, 15 + Math.sin(time * 4) * 2, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = def.color;
+      if (item.kind === PICK_PRISM) {
+        context.beginPath();
+        context.moveTo(0, -10);
+        context.lineTo(7, 0);
+        context.lineTo(0, 10);
+        context.lineTo(-7, 0);
+        context.closePath();
+        context.fill();
+      } else if (item.kind === PICK_CORE) {
+        context.beginPath();
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2 + time * 2;
+          const px = Math.cos(a) * 10;
+          const py = Math.sin(a) * 10;
+          if (i === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        }
+        context.closePath();
+        context.fill();
+      } else if (item.kind === PICK_SHIELD) {
+        context.beginPath();
+        context.arc(0, 0, 10, Math.PI * 0.9, Math.PI * 2.1);
+        context.lineWidth = 5;
+        context.stroke();
+      } else if (item.kind === PICK_BOMB) {
+        context.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const a = (i / 8) * Math.PI * 2;
+          const r = i % 2 === 0 ? 12 : 5;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        }
+        context.closePath();
+        context.fill();
+      } else if (item.kind === PICK_LIFE) {
+        context.fillRect(-3, -10, 6, 20);
+        context.fillRect(-10, -3, 20, 6);
+      }
+      context.restore();
+      if (item.kind !== PICK_PRISM) {
+        // One label per cluster, clamped inside the arena: stacked pickup
+        // names read as noise at thumbnail size.
+        const crowded = labelled.some((p) => Math.abs(p.x - item.x) < 86 && Math.abs(p.y - item.y) < 30);
+        if (!crowded) {
+          labelled.push(item);
+          const lx = Math.max(84, Math.min(FIELD.width - 84, item.x));
+          text(def.name.toUpperCase(), lx, item.y + 26, 13, def.color);
+        }
+      }
+    }
+  }
+
+  function drawBullets(state) {
+    context.save();
+    context.shadowColor = PALETTE.bullet;
+    context.shadowBlur = 8;
+    context.fillStyle = PALETTE.bullet;
+    for (const b of state.bullets) {
+      const a = Math.atan2(b.vy, b.vx);
+      context.save();
+      context.translate(b.x, b.y);
+      context.rotate(a);
+      context.beginPath();
+      context.ellipse(0, 0, b.pierce ? 14 : 9, b.pierce ? 4.5 : 3.2, 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+    context.restore();
+    context.save();
+    context.shadowColor = PALETTE.enemyBullet;
+    context.shadowBlur = 10;
+    for (const b of state.ebullets) {
+      context.fillStyle = PALETTE.enemyBullet;
+      context.beginPath();
+      context.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fff6dd';
+      context.beginPath();
+      context.arc(b.x, b.y, 3, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawPlayer(state, time) {
+    const p = state.player;
+    if (!p.alive) return;
+    if (p.invuln > 0 && p.dashT <= 0 && Math.sin(time * 30) > 0.4) context.globalAlpha = 0.35;
+    context.save();
+    context.translate(p.x, p.y);
+    context.rotate(p.angle);
+    context.scale(1.45, 1.45);
+    context.shadowColor = '#ffd23a';
+    context.shadowBlur = 16;
+    const flame = 10 + Math.sin(time * 24) * 4 + (p.dashT > 0 ? 16 : 0);
+    context.fillStyle = '#ff7a2f';
+    context.beginPath();
+    context.moveTo(-14, -5);
+    context.lineTo(-14 - flame, 0);
+    context.lineTo(-14, 5);
+    context.closePath();
+    context.fill();
+    context.fillStyle = PALETTE.player;
+    context.beginPath();
+    context.moveTo(22, 0);
+    context.lineTo(-8, -13);
+    context.lineTo(-14, -5);
+    context.lineTo(-14, 5);
+    context.lineTo(-8, 13);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#b3541e';
+    context.beginPath();
+    context.moveTo(22, 0);
+    context.lineTo(2, -6);
+    context.lineTo(2, 6);
+    context.closePath();
+    context.fill();
+    if (p.muzzle > 0) {
+      context.fillStyle = '#fff6dd';
+      context.beginPath();
+      context.arc(26, 0, 7, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+    context.globalAlpha = 1;
+    // The white core is the true hitbox: deaths are always legible.
+    context.fillStyle = PALETTE.playerCore;
+    context.beginPath();
+    context.arc(p.x, p.y, 3.4, 0, Math.PI * 2);
+    context.fill();
+    if (p.shield) {
+      context.strokeStyle = '#4dc3ff';
+      context.lineWidth = 3;
+      context.globalAlpha = 0.75 + Math.sin(time * 6) * 0.2;
+      context.beginPath();
+      context.arc(p.x, p.y, 32, 0, Math.PI * 2);
+      context.stroke();
+      context.globalAlpha = 1;
+    }
+    if (p.dashCd > 0) {
+      context.fillStyle = 'rgba(255,243,224,0.25)';
+      context.fillRect(p.x - 18, p.y + 30, 36, 4);
+      context.fillStyle = '#ffd23a';
+      context.fillRect(p.x - 18, p.y + 30, 36 * (1 - p.dashCd / 0.85), 4);
+    }
+  }
+
+  function drawParticles(state) {
+    for (const p of state.particles) {
+      context.globalAlpha = Math.max(0, p.life / p.maxLife);
+      context.fillStyle = p.color;
+      context.beginPath();
+      context.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+  }
+
+  function drawFloaters(state) {
+    for (const f of state.floaters) {
+      context.globalAlpha = Math.max(0, Math.min(1, f.life / (f.maxLife * 0.6)));
+      text(f.text, f.x, f.y, f.size, f.color);
+    }
+    context.globalAlpha = 1;
+  }
+
+  function drawLifeIcon(x, y) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(-Math.PI / 2);
+    context.fillStyle = PALETTE.player;
+    context.beginPath();
+    context.moveTo(14, 0);
+    context.lineTo(-6, -8);
+    context.lineTo(-9, 0);
+    context.lineTo(-6, 8);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  function drawHud(state, best) {
+    // Lives, top-left corner.
+    text('LIVES', 118, 20, 15, PALETTE.hudDim, 'left', FONT_BODY);
+    for (let i = 0; i < state.lives; i += 1) drawLifeIcon(44 + i * 34, 46);
+    text(`×${state.lives}`, 44 + state.lives * 34 + 6, 46, 26, PALETTE.hudInk, 'left');
+    // Score, top centre, huge.
+    text('SCORE', FIELD.width / 2, 16, 15, PALETTE.hudDim, 'center', FONT_BODY);
+    text(String(state.score).padStart(6, '0'), FIELD.width / 2, 46, 46, PALETTE.hudInk);
+    // Chain multiplier under the score, with its streak bar.
+    const multColor = state.multiplier >= 5 ? '#3affc8' : PALETTE.accent;
+    text(`×${state.multiplier} CHAIN`, FIELD.width / 2, 76, 24, multColor);
+    context.fillStyle = 'rgba(255,243,224,0.18)';
+    context.fillRect(FIELD.width / 2 - 70, 88, 140, 5);
+    context.fillStyle = multColor;
+    context.fillRect(FIELD.width / 2 - 70, 88, 140 * ((state.streak % 8) / 8), 5);
+    // Wave, top-right.
+    text('WAVE', FIELD.width - 118, 20, 15, PALETTE.hudDim, 'right', FONT_BODY);
+    text(String(state.wave), FIELD.width - 44, 46, 44, PALETTE.hudInk, 'right');
+    // Best score, small under the wave.
+    text(`BEST ${best}`, FIELD.width - 44, 76, 16, PALETTE.hudDim, 'right', FONT_BODY);
+    // Weapon pips and blast charms, bottom-left.
+    text('WEAPON', 44, FIELD.height - 52, 14, PALETTE.hudDim, 'left', FONT_BODY);
+    for (let i = 0; i < 4; i += 1) {
+      context.fillStyle = i < state.player.weapon ? '#3affc8' : 'rgba(255,243,224,0.2)';
+      context.fillRect(44 + i * 26, FIELD.height - 38, 20, 10);
+    }
+    text(`BLAST ×${state.player.bombs}`, 170, FIELD.height - 44, 19, '#ff5c8a', 'left');
+    // Modifier tag, bottom centre-left.
+    if (state.modifier > 0) {
+      text(MODIFIERS[state.modifier].name, FIELD.width / 2, FIELD.height - 44, 19, '#ffc23a');
+    }
+    // make.fun wordmark, bottom-right corner.
+    context.save();
+    context.translate(FIELD.width - 150, FIELD.height - 46);
+    context.fillStyle = PALETTE.accent;
+    context.beginPath();
+    context.moveTo(0, -9);
+    context.lineTo(9, 7);
+    context.lineTo(-9, 7);
+    context.closePath();
+    context.fill();
+    context.restore();
+    text('make.fun', FIELD.width - 44, FIELD.height - 44, 19, PALETTE.hudInk, 'right');
+    // Boss health bar under the HUD, clear of the chain meter above it.
+    if (state.boss) {
+      const w = 560;
+      text('THE ASHEN MAW', FIELD.width / 2, 118, 18, '#ff8a5c');
+      context.fillStyle = 'rgba(0,0,0,0.55)';
+      context.fillRect(FIELD.width / 2 - w / 2, 130, w, 12);
+      context.fillStyle = PALETTE.danger;
+      context.fillRect(FIELD.width / 2 - w / 2, 130, w * Math.max(0, state.boss.hp / state.boss.maxHp), 12);
+      context.strokeStyle = PALETTE.hudInk;
+      context.lineWidth = 1.5;
+      context.strokeRect(FIELD.width / 2 - w / 2, 130, w, 12);
+    }
+    // Wave 1 keeps the control strip on screen while the rule is learned.
+    if (state.wave === 1 && state.waveState === 'active') {
+      text(CONTROL_LINE, FIELD.width / 2, FIELD.height - 72, 20, PALETTE.hudInk, 'center', FONT_BODY);
+    }
+  }
+
+  function drawBanner(state) {
+    if (state.waveState === 'banner') {
+      context.fillStyle = 'rgba(10,3,6,0.45)';
+      context.fillRect(0, 250, FIELD.width, 190);
+      text(`WAVE ${state.bannerWave}`, FIELD.width / 2, 305, 76, PALETTE.hudInk);
+      text(waveHeadline(state.bannerWave), FIELD.width / 2, 362, 30, PALETTE.accent);
+      if (state.modifier > 0) {
+        text(`${MODIFIERS[state.modifier].name} — ${MODIFIERS[state.modifier].line}`, FIELD.width / 2, 398, 20, '#ffc23a', 'center', FONT_BODY);
+      }
+      if (state.bannerWave === 1) {
+        text(CONTROL_LINE, FIELD.width / 2, 424, 21, PALETTE.hudInk, 'center', FONT_BODY);
+      }
+    } else if (state.waveState === 'clear') {
+      text('WAVE CLEAR', FIELD.width / 2, 320, 64, '#3affc8');
+      text(state.hitThisWave ? 'The mountain breathes…' : 'FLAWLESS — bonus banked', FIELD.width / 2, 372, 24, PALETTE.hudInk, 'center', FONT_BODY);
+    }
+  }
+
+  function panel(x, y, w, h) {
+    context.fillStyle = PALETTE.panel;
+    context.fillRect(x, y, w, h);
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 3;
+    context.strokeRect(x, y, w, h);
+  }
+
+  function drawLegendSprite(kind, x, y, time) {
+    const fake = {
+      kind, x, y, angle: 0, t: time, phase: kind * 1.7, mode: 0,
+      radius: ENEMIES[kind].radius, flash: 0, hp: ENEMIES[kind].hp, maxHp: ENEMIES[kind].hp,
+      aimX: x + 60, aimY: y,
+    };
+    drawEnemy(fake, time);
+  }
+
+  function drawTitle(state, best, time) {
+    drawBackdrop(state, time);
+    // Decorative spirits drift behind the panel: the bestiary on parade.
+    const spots = [
+      { kind: KIND_IMP, x: 150, y: 196 }, { kind: KIND_MOTH, x: 1130, y: 196 },
+      { kind: KIND_SPLITTER, x: 140, y: 430 }, { kind: KIND_SNIPER, x: 1140, y: 430 },
+      { kind: KIND_DASHER, x: 220, y: 648 }, { kind: KIND_BULWARK, x: 1060, y: 648 },
+    ];
+    for (const spot of spots) {
+      drawLegendSprite(spot.kind, spot.x, spot.y + Math.sin(time * 2 + spot.x) * 6, time);
+    }
+    panel(240, 108, 800, 520);
+    text(GAME_TITLE, FIELD.width / 2, 172, 84, PALETTE.accent);
+    text(GAME_TAGLINE, FIELD.width / 2, 222, 21, PALETTE.hudInk, 'center', FONT_BODY);
+    text('12 waves · 6 ash-spirit kinds · 4 weapons · boss every 4th wave', FIELD.width / 2, 252, 19, '#ffc23a', 'center', FONT_BODY);
+    text('Graze ember fire and dash through spirits to chain your multiplier to ×9', FIELD.width / 2, 278, 18, PALETTE.hudDim, 'center', FONT_BODY);
+    const legend = [KIND_IMP, KIND_MOTH, KIND_SPLITTER, KIND_SNIPER, KIND_DASHER, KIND_BULWARK];
+    legend.forEach((kind, i) => {
+      const lx = 330 + (i % 3) * 210;
+      const ly = 330 + Math.floor(i / 3) * 92;
+      drawLegendSprite(kind, lx, ly, time);
+      text(ENEMIES[kind].name, lx + 46, ly - 8, 17, PALETTE.hudInk, 'left', FONT_BODY);
+      text(`${ENEMIES[kind].score} pts`, lx + 46, ly + 14, 15, PALETTE.hudDim, 'left', FONT_BODY);
+    });
+    text(CONTROL_LINE, FIELD.width / 2, 540, 21, PALETTE.hudInk, 'center', FONT_BODY);
+    const blink = Math.sin(time * 4) > -0.2;
+    if (blink) text('CLICK OR PRESS ENTER TO BEGIN', FIELD.width / 2, 580, 27, '#3affc8');
+    text(`BEST ${best} · A MAKE.FUN ARCADE`, FIELD.width / 2, 612, 16, PALETTE.hudDim, 'center', FONT_BODY);
+  }
+
+  function drawPaused(state) {
+    context.fillStyle = 'rgba(10,3,6,0.6)';
+    context.fillRect(0, 0, FIELD.width, FIELD.height);
+    text('PAUSED', FIELD.width / 2, 320, 72, PALETTE.hudInk);
+    text(CONTROL_LINE, FIELD.width / 2, 382, 21, PALETTE.hudInk, 'center', FONT_BODY);
+    text('P or ESC to resume · R to restart · M to mute', FIELD.width / 2, 414, 19, PALETTE.hudDim, 'center', FONT_BODY);
+  }
+
+  function drawGameOver(state, best) {
+    context.fillStyle = 'rgba(10,3,6,0.62)';
+    context.fillRect(0, 0, FIELD.width, FIELD.height);
+    panel(300, 120, 680, 480);
+    text('GAME OVER', FIELD.width / 2, 196, 96, PALETTE.danger);
+    text(`DESTROYED BY ${state.deathCause || 'THE MOUNTAIN'}`, FIELD.width / 2, 252, 23, PALETTE.hudInk, 'center', FONT_BODY);
+    text('FINAL SCORE', FIELD.width / 2, 300, 20, PALETTE.hudDim, 'center', FONT_BODY);
+    text(String(state.score), FIELD.width / 2, 356, 88, PALETTE.accent);
+    const accuracy = state.shots > 0 ? Math.round((state.hits / state.shots) * 100) : 0;
+    const minutes = Math.floor(state.timeAlive / 60);
+    const seconds = Math.floor(state.timeAlive % 60);
+    text(`WAVE ${state.wave} · KILLS ${state.kills} · BEST CHAIN ×${state.bestMult}`, FIELD.width / 2, 432, 30, PALETTE.hudInk);
+    text(`ACCURACY ${accuracy}% · GRAZES ${state.grazes} · TIME ${minutes}:${String(seconds).padStart(2, '0')}`, FIELD.width / 2, 472, 24, PALETTE.hudDim, 'center', FONT_BODY);
+    text(`BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 512, 22, '#ffc23a', 'center', FONT_BODY);
+    text('PRESS R OR CLICK — INSTANT RETRY', FIELD.width / 2, 556, 27, '#3affc8');
+  }
+
+  function draw(state, screen, fx, best, time) {
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = '#0d0508';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
+    if (fx.shake > 0) {
+      context.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
+    }
+    if (screen === SCREEN_TITLE) {
+      drawTitle(state, best, time);
+      return;
+    }
+    drawBackdrop(state, time);
+    drawWarnings(state);
+    drawPickups(state, time);
+    for (const enemy of state.enemies) drawEnemy(enemy, time);
+    drawBullets(state);
+    drawPlayer(state, time);
+    drawParticles(state);
+    drawFloaters(state);
+    // Aim reticle: the mouse made visible.
+    if (screen === SCREEN_PLAY && state.player.alive) {
+      context.strokeStyle = 'rgba(255,243,224,0.85)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(fx.aimX, fx.aimY, 10, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(fx.aimX - 15, fx.aimY);
+      context.lineTo(fx.aimX - 5, fx.aimY);
+      context.moveTo(fx.aimX + 5, fx.aimY);
+      context.lineTo(fx.aimX + 15, fx.aimY);
+      context.moveTo(fx.aimX, fx.aimY - 15);
+      context.lineTo(fx.aimX, fx.aimY - 5);
+      context.moveTo(fx.aimX, fx.aimY + 5);
+      context.lineTo(fx.aimX, fx.aimY + 15);
+      context.stroke();
+    }
+    drawHud(state, best);
+    drawBanner(state);
+    if (fx.flash > 0) {
+      context.fillStyle = `rgba(255,59,48,${Math.min(0.4, fx.flash)})`;
+      context.fillRect(0, 0, FIELD.width, FIELD.height);
+    }
+    if (screen === SCREEN_PAUSED) drawPaused(state);
+    if (screen === SCREEN_OVER) drawGameOver(state, best);
+  }
+
+  return { draw, resize };
+}

@@ -80,29 +80,29 @@ export const MODIFIERS = [
 ];
 
 export const PALETTE = {
-  skyTop: '#160b12',
-  skyBottom: '#2b0f16',
-  floor: '#241118',
-  floorLine: '#3d1a24',
+  skyTop: '#0a0f26',
+  skyBottom: '#1c1033',
+  floor: '#141b38',
+  floorLine: '#28356a',
   lava: '#ff5c1f',
   lavaHot: '#ffc23a',
   hudInk: '#fff3e0',
-  hudDim: '#c9a68a',
+  hudDim: '#aebadd',
   accent: '#ffd23a',
   danger: '#ff3b30',
   player: '#ffe9b0',
   playerCore: '#fffdf4',
   bullet: '#ffe98a',
   enemyBullet: '#ff8a5c',
-  panel: 'rgba(18,6,10,0.82)',
-  panelEdge: '#ff7a2f',
+  panel: 'rgba(8,10,28,0.86)',
+  panelEdge: '#ffb03a',
 };
 
 export const FONT = '"Arial Black", Arial, Helvetica, sans-serif';
 export const FONT_BODY = 'Arial, Helvetica, sans-serif';
 export const BEST_KEY = 'merapi-warden-best';
 export const GAME_TITLE = 'MERAPI WARDEN';
-export const GAME_TAGLINE = 'Hold the caldera. Chain the graze. Feed the mountain nothing.';
+export const GAME_TAGLINE = 'Ring the bell. Ride the lava. Chain ×9.';
 
 /** One-line control strip shown on the title and the early-wave banner. */
 export const CONTROL_LINE = 'WASD move · Mouse aim + hold to fire · SPACE dash · E bomb';
@@ -157,13 +157,30 @@ export function waveHeadline(wave) {
   return 'THE MOUNTAIN PUSHES HARDER';
 }
 
+/**
+ * The one-line objective under the wave banner: what this wave asks of the
+ * warden, in the banner's own voice. A wave that names its job teaches the
+ * loop before the first spirit lands.
+ */
+export function waveObjective(wave) {
+  if (wave % 4 === 0) return 'DODGE THE CHARGE — BURN THE MAW DOWN';
+  if (wave === 1) return 'HOLD THE CALDERA — CHAIN YOUR FIRST KILLS';
+  if (wave === 2) return 'GRAZE THE MOTHS — BUILD THE CHAIN';
+  if (wave === 3) return 'SPLITTERS SHED SHARDS — KEEP MOVING';
+  if (wave === 5) return 'BREAK THE SNIPERS\' AIM — DASH THE LANES';
+  if (wave === 6) return 'DASHERS LUNGE — PHASE THROUGH THEM';
+  if (wave === 7) return 'BULWARKS TURN FRONTAL FIRE — FLANK THEM';
+  if (wave >= 9) return 'LAVA SURGE — RING THE BELL, CHAIN ×9';
+  return 'CHAIN ×9 — POINT-BLANK PAYS DOUBLE';
+}
+
 /** Lava pool anchor points on the caldera floor (centre, radius at rest). */
 export const LAVA_POOLS = [
-  { x: 210, y: 250, r: 52 },
-  { x: 1070, y: 250, r: 52 },
-  { x: 640, y: 560, r: 60 },
-  { x: 210, y: 590, r: 44 },
-  { x: 1070, y: 590, r: 44 },
+  { x: 210, y: 250, r: 38 },
+  { x: 1070, y: 250, r: 38 },
+  { x: 640, y: 560, r: 44 },
+  { x: 210, y: 590, r: 33 },
+  { x: 1070, y: 590, r: 33 },
 ];
 
 /** Fit the fixed logical field inside a window: scale plus centred offsets. */

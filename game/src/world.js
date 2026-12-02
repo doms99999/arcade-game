@@ -144,8 +144,13 @@ export function createWorld(random) {
   function addScore(base, x, y, label) {
     const gained = Math.round(base * state.multiplier);
     state.score += gained;
-    if (label) floater(x, y - 20, label, '#ffd23a', 27);
-    else if (gained >= 100) floater(x, y - 16, `+${gained}`, '#ffe9b0', 21);
+    // Scoring theatre: every payout names its multiplier, so the chain
+    // reads as money on screen, not as a HUD footnote.
+    const shown = gained.toLocaleString('en-US');
+    if (label) floater(x, y - 24, `${label} +${shown}`, '#ffd23a', 30);
+    else if (gained >= 100) {
+      floater(x, y - 18, state.multiplier > 1 ? `+${shown} ×${state.multiplier}` : `+${shown}`, '#ffe9b0', 24);
+    }
     if (state.score >= state.nextLifeAt) {
       state.nextLifeAt += 15000;
       if (state.lives < 5) {
@@ -542,20 +547,23 @@ export function createWorld(random) {
     if (enemy.fireCd <= 0) {
       const cycle = Math.floor(enemy.t / 2.1) % 3;
       if (cycle === 0) {
-        const count = enraged ? 22 : 16;
+        // A true radial curtain: dense enough to fill the caldera, slow
+        // enough to thread. The boss frame should read as a bullet ring
+        // with a maw at its heart.
+        const count = enraged ? 26 : 20;
         const offset = random() * Math.PI * 2;
         for (let i = 0; i < count; i += 1) {
           const a = offset + (i / count) * Math.PI * 2;
           state.ebullets.push({
-            x: enemy.x, y: enemy.y, vx: Math.cos(a) * 185, vy: Math.sin(a) * 185,
+            x: enemy.x, y: enemy.y, vx: Math.cos(a) * 168, vy: Math.sin(a) * 168,
             life: 5, grazed: false, radius: 7,
           });
         }
         enemy.fireCd = enraged ? 2.4 : 3.1;
       } else if (cycle === 1) {
         const base = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-        for (let i = -2; i <= 2; i += 1) {
-          const a = base + i * 0.14;
+        for (let i = -3; i <= 3; i += 1) {
+          const a = base + i * 0.12;
           state.ebullets.push({
             x: enemy.x, y: enemy.y, vx: Math.cos(a) * 290, vy: Math.sin(a) * 290,
             life: 4, grazed: false, radius: 7,

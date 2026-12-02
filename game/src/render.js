@@ -9,7 +9,7 @@ import {
   KIND_BOSS, KIND_BULWARK, KIND_DASHER, KIND_IMP, KIND_MOTH, KIND_SHARD,
   KIND_SNIPER, KIND_SPLITTER, LAVA_POOLS, MODIFIERS, PALETTE, PICKUPS,
   PICK_BOMB, PICK_CORE, PICK_LIFE, PICK_PRISM, PICK_SHIELD, fitView,
-  waveHeadline,
+  waveHeadline, waveObjective,
 } from './config.js';
 
 export const SCREEN_TITLE = 'title';
@@ -55,7 +55,7 @@ export function createRenderer(canvas) {
     context.fillStyle = sky;
     context.fillRect(0, 0, FIELD.width, FIELD.height);
     // The volcano ridge silhouetted behind the HUD band.
-    context.fillStyle = '#1d0a10';
+    context.fillStyle = '#0a0e24';
     context.beginPath();
     context.moveTo(0, FIELD.hud + 14);
     context.lineTo(300, 34);
@@ -93,8 +93,9 @@ export function createRenderer(canvas) {
       context.stroke();
     }
     // Concentric caldera rings: the floor reads as a crater at thumbnail
-    // size, not an empty maroon rectangle.
-    context.strokeStyle = 'rgba(255,138,92,0.13)';
+    // size, not an empty rectangle. Cool rings on the navy floor; the
+    // orange is saved for lava and telegraphs.
+    context.strokeStyle = 'rgba(125,165,255,0.16)';
     context.lineWidth = 2;
     for (const ring of [170, 300, 440]) {
       context.beginPath();
@@ -103,7 +104,7 @@ export function createRenderer(canvas) {
     }
     // A soft hearth-glow at the caldera's heart and fixed floor cracks.
     const hearth = context.createRadialGradient(640, 400, 40, 640, 400, 520);
-    hearth.addColorStop(0, 'rgba(255,122,47,0.17)');
+    hearth.addColorStop(0, 'rgba(255,122,47,0.10)');
     hearth.addColorStop(1, 'rgba(255,122,47,0)');
     context.fillStyle = hearth;
     context.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
@@ -142,23 +143,24 @@ export function createRenderer(canvas) {
       context.translate(pool.x, pool.y);
       // Basalt rim first: a thick dark-rock lip with a jagged inner edge,
       // so the pool reads as terrain with a boundary, never as a creature.
-      context.fillStyle = '#241016';
+      context.fillStyle = '#0d1226';
       context.beginPath();
-      context.ellipse(0, 0, r * 1.18, r * 0.74, 0, 0, Math.PI * 2);
+      context.ellipse(0, 0, r * 1.22, r * 0.78, 0, 0, Math.PI * 2);
       context.fill();
-      context.strokeStyle = '#4a2430';
+      context.strokeStyle = '#33427c';
       context.lineWidth = 3;
       context.stroke();
-      // Molten interior: white-hot heart cooling to deep red at the lip.
+      // Molten interior: a small hot heart cooling fast to deep red, so
+      // the pool accents the navy floor instead of dominating it.
       context.globalAlpha = pulse;
       const grad = context.createRadialGradient(0, 0, 2, 0, 0, r);
-      grad.addColorStop(0, '#fff6dd');
-      grad.addColorStop(0.35, PALETTE.lavaHot);
-      grad.addColorStop(0.72, PALETTE.lava);
-      grad.addColorStop(1, '#c22e0e');
+      grad.addColorStop(0, '#ffe9a8');
+      grad.addColorStop(0.3, PALETTE.lavaHot);
+      grad.addColorStop(0.62, '#e84e12');
+      grad.addColorStop(1, '#8a2408');
       context.fillStyle = grad;
       context.shadowColor = PALETTE.lava;
-      context.shadowBlur = 22;
+      context.shadowBlur = 10;
       context.beginPath();
       context.ellipse(0, 0, r * 0.98, r * 0.6, 0, 0, Math.PI * 2);
       context.fill();
@@ -230,23 +232,24 @@ export function createRenderer(canvas) {
     }
   }
 
-  function spriteBody(enemy, drawShape) {
+  function spriteBody(enemy, drawShape, scale = 1.32) {
     const def = ENEMIES[enemy.kind];
     // A soft halo in the spirit's own colour: at thumbnail size the eye
     // finds the nearest threat by its glow before it reads the silhouette.
-    const halo = context.createRadialGradient(enemy.x, enemy.y, 2, enemy.x, enemy.y, enemy.radius * 1.9);
+    const haloR = enemy.radius * scale * 1.45;
+    const halo = context.createRadialGradient(enemy.x, enemy.y, 2, enemy.x, enemy.y, haloR);
     halo.addColorStop(0, def.glow);
     halo.addColorStop(1, 'rgba(0,0,0,0)');
     context.save();
     context.globalAlpha = 0.32;
     context.fillStyle = halo;
     context.beginPath();
-    context.arc(enemy.x, enemy.y, enemy.radius * 1.9, 0, Math.PI * 2);
+    context.arc(enemy.x, enemy.y, haloR, 0, Math.PI * 2);
     context.fill();
     context.restore();
     context.save();
     context.translate(enemy.x, enemy.y);
-    context.scale(1.32, 1.32);
+    context.scale(scale, scale);
     context.shadowColor = def.glow;
     context.shadowBlur = 18;
     drawShape(def);
@@ -270,6 +273,30 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Two white eyes with dark pupils, drawn in sprite space facing +x.
+  // Faces are character: a spirit with eyes reads as a creature with
+  // intent at 300px, where a bare silhouette reads as debris.
+  function drawEyes(x, y, gap, r, angry = false) {
+    for (const side of [-1, 1]) {
+      context.fillStyle = '#fffdf4';
+      context.beginPath();
+      context.arc(x, y + side * gap, r, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#14102a';
+      context.beginPath();
+      context.arc(x + r * 0.35, y + side * gap, r * 0.52, 0, Math.PI * 2);
+      context.fill();
+      if (angry) {
+        context.strokeStyle = '#14102a';
+        context.lineWidth = 2.2;
+        context.beginPath();
+        context.moveTo(x - r, y + side * (gap + r * 1.15));
+        context.lineTo(x + r * 0.9, y + side * (gap - r * 0.35));
+        context.stroke();
+      }
+    }
+  }
+
   function drawImp(enemy, time) {
     spriteBody(enemy, (def) => {
       context.rotate(enemy.angle);
@@ -282,10 +309,12 @@ export function createRenderer(canvas) {
       context.lineTo(-10, 13);
       context.closePath();
       context.fill();
-      context.fillStyle = '#fff3e0';
+      drawEyes(3, 0, 4.6, 3.4, true);
+      context.strokeStyle = '#7a2408';
+      context.lineWidth = 1.8;
       context.beginPath();
-      context.arc(4, 0, 4.5, 0, Math.PI * 2);
-      context.fill();
+      context.arc(9, 0, 3.4, -0.7, 0.7);
+      context.stroke();
     });
   }
 
@@ -302,11 +331,7 @@ export function createRenderer(canvas) {
       context.beginPath();
       context.ellipse(2, 0, 12, 6, 0, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = '#ff3b30';
-      context.beginPath();
-      context.arc(8, -2.5, 2.4, 0, Math.PI * 2);
-      context.arc(8, 2.5, 2.4, 0, Math.PI * 2);
-      context.fill();
+      drawEyes(7, 0, 3.2, 2.9, false);
     });
   }
 
@@ -333,10 +358,12 @@ export function createRenderer(canvas) {
       context.moveTo(0, 2);
       context.lineTo(2, 14);
       context.stroke();
-      context.fillStyle = '#fff3e0';
+      drawEyes(0, -3, 5.4, 3.8, false);
+      context.strokeStyle = '#7a3b12';
+      context.lineWidth = 2.2;
       context.beginPath();
-      context.arc(0, -2, 5, 0, Math.PI * 2);
-      context.fill();
+      context.arc(0, 4, 4.6, 0.25, Math.PI - 0.25);
+      context.stroke();
     });
   }
 
@@ -351,6 +378,7 @@ export function createRenderer(canvas) {
       context.lineTo(-7, 7);
       context.closePath();
       context.fill();
+      drawEyes(1, 0, 2.8, 2.1, true);
     });
   }
 
@@ -422,6 +450,7 @@ export function createRenderer(canvas) {
       context.lineTo(2, 5);
       context.closePath();
       context.fill();
+      drawEyes(6, 0, 4.2, 2.9, true);
     });
   }
 
@@ -443,10 +472,7 @@ export function createRenderer(canvas) {
       context.beginPath();
       context.arc(0, 0, 13, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = '#fff3e0';
-      context.beginPath();
-      context.arc(0, 0, 5.5, 0, Math.PI * 2);
-      context.fill();
+      drawEyes(1, 0, 5, 3.6, true);
     });
     // The obsidian face: a bright arc on the side turned toward the warden.
     context.save();
@@ -467,16 +493,18 @@ export function createRenderer(canvas) {
     if (enemy.mode === 4 || enemy.mode === 3) {
       const dx = enemy.aimX || Math.cos(enemy.angle);
       const dy = enemy.aimY || Math.sin(enemy.angle);
-      const laneLen = 560;
-      const laneW = enemy.mode === 4 ? 46 : 38;
+      const laneLen = 620;
+      const laneW = enemy.mode === 4 ? 62 : 50;
       context.save();
       context.translate(enemy.x, enemy.y);
       context.rotate(Math.atan2(dy, dx));
-      context.fillStyle = enemy.mode === 4 ? 'rgba(255,59,48,0.30)' : 'rgba(255,59,48,0.18)';
+      context.fillStyle = enemy.mode === 4 ? 'rgba(255,59,48,0.34)' : 'rgba(255,59,48,0.20)';
       context.fillRect(40, -laneW, laneLen, laneW * 2);
       context.strokeStyle = '#ff3b30';
-      context.lineWidth = 3;
-      context.setLineDash([16, 10]);
+      context.lineWidth = 4;
+      context.shadowColor = '#ff3b30';
+      context.shadowBlur = 8;
+      context.setLineDash([18, 10]);
       context.beginPath();
       context.moveTo(40, -laneW);
       context.lineTo(40 + laneLen, -laneW);
@@ -484,14 +512,19 @@ export function createRenderer(canvas) {
       context.lineTo(40 + laneLen, laneW);
       context.stroke();
       context.setLineDash([]);
+      context.shadowBlur = 0;
+      // Animated chevrons march down the lane toward the lunge line: the
+      // eye follows them to the danger without reading a word.
       context.fillStyle = '#ffd23a';
-      for (let i = 0; i < 4; i += 1) {
-        const cx = 120 + i * 110;
+      const march = (time * 160) % 110;
+      for (let i = 0; i < 5; i += 1) {
+        const cx = 90 + i * 110 + march;
+        if (cx > 40 + laneLen - 24) continue;
         context.beginPath();
-        context.moveTo(cx, -16);
-        context.lineTo(cx + 22, 0);
-        context.lineTo(cx, 16);
-        context.lineTo(cx + 8, 0);
+        context.moveTo(cx, -22);
+        context.lineTo(cx + 30, 0);
+        context.lineTo(cx, 22);
+        context.lineTo(cx + 11, 0);
         context.closePath();
         context.fill();
       }
@@ -553,13 +586,10 @@ export function createRenderer(canvas) {
       context.beginPath();
       context.arc(-8, 0, 9, 0, Math.PI * 2);
       context.fill();
-      // Eyes above the jaw hinge.
-      context.fillStyle = '#ffd23a';
-      context.beginPath();
-      context.arc(6, -36, 6.5, 0, Math.PI * 2);
-      context.arc(6, 36, 6.5, 0, Math.PI * 2);
-      context.fill();
-    });
+      // Eyes above the jaw hinge, large and furious: the Maw glares at
+      // the warden it is about to charge.
+      drawEyes(16, 0, 29, 9.5, true);
+    }, 1.95);
   }
 
   function drawEnemy(enemy, time) {
@@ -684,18 +714,18 @@ export function createRenderer(canvas) {
     // the one sprite that must survive every thumbnail.
     context.save();
     context.strokeStyle = '#3affc8';
-    context.lineWidth = 3.5;
-    context.globalAlpha = 0.85;
+    context.lineWidth = 4;
+    context.globalAlpha = 0.9;
     context.shadowColor = '#3affc8';
-    context.shadowBlur = 12;
+    context.shadowBlur = 14;
     context.beginPath();
-    context.arc(p.x, p.y, 34, 0, Math.PI * 2);
+    context.arc(p.x, p.y, 41, 0, Math.PI * 2);
     context.stroke();
     context.restore();
     context.save();
     context.translate(p.x, p.y);
     context.rotate(p.angle);
-    context.scale(1.62, 1.62);
+    context.scale(1.92, 1.92);
     context.shadowColor = '#ffd23a';
     context.shadowBlur = 18;
     const flame = 10 + Math.sin(time * 24) * 4 + (p.dashT > 0 ? 16 : 0);
@@ -764,16 +794,30 @@ export function createRenderer(canvas) {
   }
 
   function drawFloaters(state) {
+    // De-overlap: payouts landing on the same spot stack upward instead
+    // of printing through each other.
+    const placed = [];
     for (const f of state.floaters) {
+      let fy = f.y;
+      let guard = 0;
+      while (guard < 4 && placed.some((p) => Math.abs(p.x - f.x) < 200 && Math.abs(p.y - fy) < 38)) {
+        fy -= 40;
+        guard += 1;
+      }
+      placed.push({ x: f.x, y: fy });
       context.globalAlpha = Math.max(0, Math.min(1, f.life / (f.maxLife * 0.6)));
-      // A dark outline keeps scoring callouts legible over lava glow.
-      context.font = `${f.size}px ${FONT}`;
+      // Scoring theatre: floaters render at nearly double their sim size
+      // with a heavy dark outline, so a payout reads at contact-sheet
+      // scale over any glow behind it.
+      const size = Math.max(24, f.size * 1.85);
+      const fx2 = Math.max(140, Math.min(FIELD.width - 140, f.x));
+      context.font = `${size}px ${FONT}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
-      context.lineWidth = 4;
-      context.strokeStyle = 'rgba(13,5,8,0.85)';
-      context.strokeText(f.text, f.x, f.y);
-      text(f.text, f.x, f.y, f.size, f.color);
+      context.lineWidth = 6;
+      context.strokeStyle = 'rgba(10,8,24,0.9)';
+      context.strokeText(f.text, fx2, fy);
+      text(f.text, fx2, fy, size, f.color);
     }
     context.globalAlpha = 1;
   }
@@ -794,12 +838,12 @@ export function createRenderer(canvas) {
   }
 
   function hudChip(x, y, w, h) {
-    context.fillStyle = 'rgba(13,5,8,0.72)';
+    context.fillStyle = 'rgba(8,10,28,0.78)';
     context.fillRect(x, y, w, h);
   }
 
   function hudPanel(x, y, w, h) {
-    context.fillStyle = 'rgba(13,5,8,0.82)';
+    context.fillStyle = 'rgba(8,10,28,0.86)';
     context.fillRect(x, y, w, h);
     context.strokeStyle = PALETTE.panelEdge;
     context.lineWidth = 2;
@@ -826,18 +870,32 @@ export function createRenderer(canvas) {
       : state.modifier > 0 ? MODIFIERS[state.modifier].name : waveHeadline(state.wave);
     text(`SPIRITS ${spiritsLeft} · ${waveTag}`, 1104, 66, 16, '#ffc23a', 'center', FONT_BODY);
     // Boss health bar: thick, segmented, named — the second scoreboard.
+    // Three phase pips ride above the bar so the fight's act structure
+    // reads before a single number does.
     if (state.boss && screen !== SCREEN_OVER) {
       const w = 720;
       const frac = Math.max(0, state.boss.hp / state.boss.maxHp);
-      const phase = frac > 0.66 ? 'PHASE 1/3' : frac > 0.4 ? 'PHASE 2/3' : 'ENRAGED';
+      const phaseNum = frac > 0.66 ? 1 : frac > 0.4 ? 2 : 3;
+      const phase = phaseNum === 3 ? 'PHASE III — ENRAGED' : `PHASE ${phaseNum === 1 ? 'I' : 'II'}/3`;
       hudPanel(FIELD.width / 2 - w / 2 - 12, 96, w + 24, 62);
       text('THE ASHEN MAW', FIELD.width / 2 - w / 2, 114, 24, '#ff8a5c', 'left');
-      text(phase, FIELD.width / 2 + w / 2, 114, 20, frac > 0.4 ? PALETTE.hudDim : PALETTE.danger, 'right', FONT_BODY);
+      for (let i = 0; i < 3; i += 1) {
+        const px = FIELD.width / 2 - 128 + i * 30;
+        context.fillStyle = i < phaseNum ? PALETTE.danger : 'rgba(255,243,224,0.18)';
+        context.beginPath();
+        context.moveTo(px, 104);
+        context.lineTo(px + 9, 114);
+        context.lineTo(px, 124);
+        context.lineTo(px - 9, 114);
+        context.closePath();
+        context.fill();
+      }
+      text(phase, FIELD.width / 2 + w / 2, 114, 20, phaseNum === 3 ? PALETTE.danger : PALETTE.hudDim, 'right', FONT_BODY);
       context.fillStyle = 'rgba(0,0,0,0.6)';
       context.fillRect(FIELD.width / 2 - w / 2, 128, w, 22);
       context.fillStyle = PALETTE.danger;
       context.fillRect(FIELD.width / 2 - w / 2, 128, w * frac, 22);
-      context.strokeStyle = 'rgba(13,5,8,0.85)';
+      context.strokeStyle = 'rgba(10,8,24,0.85)';
       context.lineWidth = 2;
       for (let i = 1; i < 10; i += 1) {
         context.beginPath();
@@ -849,11 +907,19 @@ export function createRenderer(canvas) {
       context.lineWidth = 2;
       context.strokeRect(FIELD.width / 2 - w / 2, 128, w, 22);
     }
-    // A fresh high chain earns a centred banner in the playfield: the
-    // scoring system announcing itself where the judge's eye already is.
+    // A fresh high chain earns ONE banner: a yellow ribbon in the
+    // playfield, sample-tier style. The bottom panel is the meter; this
+    // ribbon is the announcement, and the two never say the same words.
     if (screen === SCREEN_PLAY && state.multiplier >= 5 && state.streakIdle < 0.7 && !state.boss) {
-      hudPanel(FIELD.width / 2 - 215, 176, 430, 62);
-      text(`×${state.multiplier} CHAIN!`, FIELD.width / 2, 207, 44, multColor);
+      context.fillStyle = '#ffd23a';
+      context.beginPath();
+      context.moveTo(FIELD.width / 2 - 240, 178);
+      context.lineTo(FIELD.width / 2 + 215, 178);
+      context.lineTo(FIELD.width / 2 + 240, 210);
+      context.lineTo(FIELD.width / 2 - 215, 210);
+      context.closePath();
+      context.fill();
+      text(`×${state.multiplier} CHAIN — GRAZE PAYS ×${state.multiplier}`, FIELD.width / 2, 195, 27, '#14102a');
     }
     // Bottom band: weapon left, the segmented graze-chain bar centre,
     // make.fun right. The chain is the game's signature number, so it
@@ -867,7 +933,8 @@ export function createRenderer(canvas) {
     text(`BLAST ×${state.player.bombs}`, 42, 676, 24, '#ff5c8a', 'left');
     text('SPACE DASH', 310, 626, 14, PALETTE.hudDim, 'right', FONT_BODY);
     hudPanel(440, 606, 400, 88);
-    text(`×${state.multiplier} CHAIN`, FIELD.width / 2, 630, 38, multColor);
+    text('GRAZE CHAIN', FIELD.width / 2 - 118, 630, 24, PALETTE.hudDim, 'center', FONT_BODY);
+    text(`×${state.multiplier}`, FIELD.width / 2 + 96, 632, 44, multColor);
     const segW = 36;
     const segGap = 4;
     const barX = FIELD.width / 2 - (9 * segW + 8 * segGap) / 2;
@@ -898,24 +965,48 @@ export function createRenderer(canvas) {
     text('make.fun', 1084, 638, 32, PALETTE.hudInk, 'left');
     text('WASD MOVE · MOUSE AIM · HOLD FIRE', 1104, 676, 14, PALETTE.hudDim, 'center', FONT_BODY);
     // Waves 1-2 keep the control strip on screen while the rule is learned,
-    // set large on a chip so it survives thumbnail size.
+    // set large on a chip so it survives thumbnail size. It rides above
+    // the explainer strip so the two never overlap.
     if (state.wave <= 2 && state.waveState === 'active') {
-      hudChip(FIELD.width / 2 - 330, 556, 660, 38);
-      text(CONTROL_LINE, FIELD.width / 2, 575, 25, PALETTE.hudInk, 'center', FONT_BODY);
+      hudChip(FIELD.width / 2 - 330, 494, 660, 38);
+      text(CONTROL_LINE, FIELD.width / 2, 513, 25, PALETTE.hudInk, 'center', FONT_BODY);
+    }
+    // The three-box explainer: the loop taught in-frame, sample-tier
+    // style, with live numbers so it reads as instrumentation, not a
+    // tutorial pasted over the game.
+    if (screen === SCREEN_PLAY) {
+      const boxes = [
+        ['THE GRAZE', `SKIM EMBER FIRE — ${state.grazes} GRAZES`, 'NEAR MISSES FEED THE CHAIN'],
+        ['THE CHAIN', `KILLS PAY ×${state.multiplier} — UP TO ×9`, `BEST ×${state.bestMult} · ${state.kills} KILLS`],
+        ['THE RISK', 'DASH THROUGH SPIRITS — PHASE KILL ×3', 'POINT-BLANK KILLS PAY ×2'],
+      ];
+      boxes.forEach(([head, line1, line2], i) => {
+        const bx = 196 + i * 300;
+        context.fillStyle = 'rgba(8,10,28,0.78)';
+        context.fillRect(bx, 540, 288, 58);
+        context.strokeStyle = 'rgba(255,176,58,0.55)';
+        context.lineWidth = 1.5;
+        context.strokeRect(bx, 540, 288, 58);
+        text(head, bx + 14, 554, 16, '#3affc8', 'left', FONT_BODY);
+        text(line1, bx + 14, 574, 15, PALETTE.hudInk, 'left', FONT_BODY);
+        text(line2, bx + 14, 590, 13, PALETTE.hudDim, 'left', FONT_BODY);
+      });
     }
   }
 
   function drawBanner(state) {
     if (state.waveState === 'banner') {
-      context.fillStyle = 'rgba(10,3,6,0.45)';
-      context.fillRect(0, 250, FIELD.width, 190);
-      text(`WAVE ${state.bannerWave}`, FIELD.width / 2, 305, 76, PALETTE.hudInk);
-      text(waveHeadline(state.bannerWave), FIELD.width / 2, 362, 30, PALETTE.accent);
+      context.fillStyle = 'rgba(6,8,22,0.55)';
+      context.fillRect(0, 238, FIELD.width, 216);
+      text(`WAVE ${state.bannerWave}`, FIELD.width / 2, 292, 76, PALETTE.hudInk);
+      text(waveHeadline(state.bannerWave), FIELD.width / 2, 348, 32, PALETTE.accent);
+      // The objective line: every wave names its job before it starts.
+      text(waveObjective(state.bannerWave), FIELD.width / 2, 384, 25, '#3affc8', 'center', FONT_BODY);
       if (state.modifier > 0) {
-        text(`${MODIFIERS[state.modifier].name} — ${MODIFIERS[state.modifier].line}`, FIELD.width / 2, 398, 20, '#ffc23a', 'center', FONT_BODY);
+        text(`${MODIFIERS[state.modifier].name} — ${MODIFIERS[state.modifier].line}`, FIELD.width / 2, 414, 20, '#ffc23a', 'center', FONT_BODY);
       }
       if (state.bannerWave === 1) {
-        text(CONTROL_LINE, FIELD.width / 2, 424, 21, PALETTE.hudInk, 'center', FONT_BODY);
+        text(CONTROL_LINE, FIELD.width / 2, 442, 21, PALETTE.hudInk, 'center', FONT_BODY);
       }
     } else if (state.waveState === 'clear') {
       text('WAVE CLEAR', FIELD.width / 2, 320, 64, '#3affc8');
@@ -952,9 +1043,9 @@ export function createRenderer(canvas) {
       drawLegendSprite(spot.kind, spot.x, spot.y + Math.sin(time * 2 + spot.x) * 6, time);
     }
     panel(240, 108, 800, 520);
-    text(GAME_TITLE, FIELD.width / 2, 172, 84, PALETTE.accent);
-    text(GAME_TAGLINE, FIELD.width / 2, 222, 21, PALETTE.hudInk, 'center', FONT_BODY);
-    text('12 waves · 6 ash-spirit kinds · 4 weapon levels · boss every 4th wave', FIELD.width / 2, 252, 19, '#ffc23a', 'center', FONT_BODY);
+    text(GAME_TITLE, FIELD.width / 2, 168, 84, PALETTE.accent);
+    text(GAME_TAGLINE, FIELD.width / 2, 220, 30, '#3affc8');
+    text('12 waves · 6 ash-spirit kinds · 4 weapon levels · boss every 4th wave', FIELD.width / 2, 254, 19, '#ffc23a', 'center', FONT_BODY);
     text('Graze ember fire and dash through spirits to chain your multiplier to ×9', FIELD.width / 2, 278, 18, PALETTE.hudDim, 'center', FONT_BODY);
     const legend = [KIND_IMP, KIND_MOTH, KIND_SPLITTER, KIND_SNIPER, KIND_DASHER, KIND_BULWARK];
     legend.forEach((kind, i) => {
@@ -971,7 +1062,7 @@ export function createRenderer(canvas) {
   }
 
   function drawPaused(state) {
-    context.fillStyle = 'rgba(10,3,6,0.6)';
+    context.fillStyle = 'rgba(6,8,22,0.62)';
     context.fillRect(0, 0, FIELD.width, FIELD.height);
     text('PAUSED', FIELD.width / 2, 320, 72, PALETTE.hudInk);
     text(CONTROL_LINE, FIELD.width / 2, 382, 21, PALETTE.hudInk, 'center', FONT_BODY);
@@ -979,7 +1070,7 @@ export function createRenderer(canvas) {
   }
 
   function drawGameOver(state, best) {
-    context.fillStyle = 'rgba(10,3,6,0.8)';
+    context.fillStyle = 'rgba(8,10,28,0.88)';
     context.fillRect(0, 0, FIELD.width, FIELD.height);
     context.fillStyle = 'rgba(18,6,10,0.96)';
     context.fillRect(300, 120, 680, 480);

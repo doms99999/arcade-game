@@ -54,12 +54,35 @@ function strongPilot(state) {
     const dx = p.x - b.x;
     const dy = p.y - b.y;
     const d = Math.hypot(dx, dy);
-    if (d < 95) {
+    if (d < 135) {
       const closing = (b.vx * dx + b.vy * dy) / (d || 1);
-      if (closing > 40) {
-        mx += (-b.vy / 260) * 1.6;
-        my += (b.vx / 260) * 1.6;
-        danger = Math.max(danger, 95 - d);
+      if (closing > 30) {
+        mx += (-b.vy / 260) * 1.9;
+        my += (b.vx / 260) * 1.9;
+        danger = Math.max(danger, 135 - d);
+      }
+    }
+  }
+  // Boss discipline: hold long range from the Maw, and when its charge
+  // lane locks (mode 4) step off the lane line at once — the telegraph
+  // exists to be read, by pilots as much as by players.
+  let bossDash = false;
+  if (state.boss) {
+    const boss = state.boss;
+    const dx = p.x - boss.x;
+    const dy = p.y - boss.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    if (dist < 340) { mx += (dx / dist) * 2.2; my += (dy / dist) * 2.2; }
+    if (boss.mode === 4 || boss.mode === 3) {
+      const lx = boss.aimX;
+      const ly = boss.aimY;
+      const along = dx * lx + dy * ly;
+      const perp = dx * -ly + dy * lx;
+      if (along > 0 && Math.abs(perp) < 150) {
+        const side = perp >= 0 ? 1 : -1;
+        mx += -ly * side * 3.4;
+        my += lx * side * 3.4;
+        bossDash = Math.abs(perp) < 80 && along < 420;
       }
     }
   }
@@ -102,7 +125,7 @@ function strongPilot(state) {
   return {
     mx, my, aimX: aim.x, aimY: aim.y,
     firing: Boolean(target),
-    dash: danger > 55 || (target && Math.hypot(target.x - p.x, target.y - p.y) < 64),
+    dash: bossDash || danger > 70 || (target && Math.hypot(target.x - p.x, target.y - p.y) < 64),
     bomb: surrounded >= 5 && state.lives <= 1,
     confirm: false, pause: false, restart: false, mute: false,
   };
@@ -150,10 +173,10 @@ function stageEarly(world) {
   // holds fire while the wave gathers, then opens up into the crowd.
   const gatherPilot = (state) => {
     const input = strongPilot(state);
-    if (state.wave === 2 && state.enemies.length < 6) input.firing = false;
+    if (state.wave === 2 && state.enemies.length < 9) input.firing = false;
     return input;
   };
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
     world.reset();
     const reached = playUntil(world, gatherPilot, (s) => {
       const clearOfLava = LAVA_POOLS.every((pool) => {
@@ -161,8 +184,12 @@ function stageEarly(world) {
         return d > pool.r * s.lavaScale + 30;
       });
       const kinds = new Set(s.enemies.map((e) => e.kind));
-      return s.wave === 2 && s.waveState === 'active' && s.enemies.length >= 7
-        && kinds.size >= 2 && s.bullets.length >= 5 && s.kills >= 6 && clearOfLava;
+      // No payout text sitting on the control strip or the explainer:
+      // the teaching frame must read clean.
+      const floatersClear = s.floaters.every((f) => f.y < 462 || f.y > 545);
+      return s.wave === 2 && s.waveState === 'active' && s.enemies.length >= 8
+        && kinds.size >= 2 && s.bullets.length >= 5 && s.kills >= 6 && clearOfLava
+        && floatersClear;
     }, 60 * 60);
     if (reached && world.state.wave === 2) return SCREEN_PLAY;
   }
@@ -170,26 +197,49 @@ function stageEarly(world) {
 }
 
 function stageCover(world) {
-  for (let attempt = 0; attempt < 24; attempt += 1) {
+  // Peak density or nothing: the cover is judged against frames holding
+  // 15-25 live entities, so the gate demands a late wave at full crowd
+  // with the chain hot and ember fire in the air. The pilot gathers the
+  // crowd first (holding fire while the wave assembles, as a player
+  // farming a chain would), then opens up into it. Two tiers keep the
+  // staging honest across engines whose float paths diverge.
+  const coverPilot = (state) => {
+    const input = strongPilot(state);
+    const crowded = state.enemies.some(
+      (e) => Math.hypot(e.x - state.player.x, e.y - state.player.y) < 135,
+    );
+    // Gather only on the dense non-boss waves: holding fire in front of
+    // the Maw is not farming, it is dying.
+    if (!state.boss && state.wave % 4 !== 0 && state.wave >= 9 && state.enemies.length < 20 && !crowded) {
+      input.firing = false;
+    }
+    return input;
+  };
+  for (let attempt = 0; attempt < 40; attempt += 1) {
     world.reset();
-    const reached = playUntil(world, strongPilot, (s) => {
+    world.startWave(9);
+    const strict = attempt < 22;
+    const reached = playUntil(world, coverPilot, (s) => {
       const kinds = new Set(s.enemies.map((e) => e.kind));
       const p = s.player;
-      const central = Math.abs(p.x - FIELD.width / 2) < 300 && p.y > 250 && p.y < 560;
+      const central = Math.abs(p.x - FIELD.width / 2) < 320 && p.y > 240 && p.y < 540;
       // The cover must prove the scoring system, not just show it: a high
       // chain with a risk floater (graze, phase kill, point blank) live
       // on screen, a bolt stream in flight, and nothing touching the HUD.
       const riskFloater = s.floaters.some((f) => (
         f.life > 0.15 && (f.text.includes('GRAZE') || f.text.includes('PHASE') || f.text.includes('POINT'))
       ));
-      const hudClear = s.enemies.every((e) => !(e.x < 340 && e.y > 600) && !(e.x > 940 && e.y > 600) && e.y > 150);
+      const hudClear = s.enemies.every((e) => !(e.x < 340 && e.y > 590) && !(e.x > 940 && e.y > 590) && e.y > 160);
       // Risk proof is either a live risk floater or ember fire on screen:
       // the two almost never share a frame at high chain, and either one
       // shows the scoring system paying for danger.
-      return s.wave >= 7 && s.waveState === 'active' && s.enemies.length >= 9
-        && kinds.size >= 4 && (riskFloater || s.ebullets.length >= 2) && central
-        && s.multiplier >= 7 && s.bullets.length >= 5
-        && hudClear && s.score > 6000 && p.alive;
+      const densityOk = strict
+        ? (s.wave >= 9 && s.enemies.length >= 16 && kinds.size >= 5 && s.ebullets.length >= 2)
+        : (s.wave >= 8 && s.enemies.length >= 13 && kinds.size >= 4 && s.ebullets.length >= 2);
+      return densityOk && s.waveState === 'active'
+        && (riskFloater || s.ebullets.length >= 3) && central
+        && s.multiplier >= (strict ? 7 : 6) && s.bullets.length >= 6
+        && hudClear && s.score > (strict ? 15000 : 8000) && p.alive;
     }, MAX_STEPS);
     if (reached && !world.state.over) return SCREEN_PLAY;
   }
@@ -207,6 +257,7 @@ function stageBoss(world) {
     // telegraph, a visible warden and ember fire. Float paths differ
     // between engines, so a single brittle gate can starve in one of them.
     const strict = attempt < 16;
+    const lastResort = attempt >= 32;
     const reached = playUntil(world, strongPilot, (s) => {
       // The canonical boss frame is the telegraph: enraged, lane locked,
       // ember fire in flight — the fight at its most readable. The warden
@@ -214,14 +265,16 @@ function stageBoss(world) {
       if (!s.boss) return false;
       const bossDist = Math.hypot(s.player.x - s.boss.x, s.player.y - s.boss.y);
       const frameOk = strict
-        ? (s.ebullets.length >= 5 && s.enemies.length >= 3
-          && s.boss.y > 245 && s.boss.y < 380 && s.boss.x > 380 && s.boss.x < 920
-          && bossDist > 210 && s.player.y > 240 && s.player.y < 560
-          && s.player.x > 200 && s.player.x < 1080 && s.player.y > s.boss.y - 30)
-        : (s.ebullets.length >= 3 && s.enemies.length >= 2
-          && s.boss.y > 220 && s.boss.y < 430 && bossDist > 170
-          && s.player.y > 190 && s.player.y < 580 && s.player.x > 160 && s.player.x < 1120);
-      if (!(s.wave === 8 && s.player.alive && s.boss.mode === 4
+        ? (s.ebullets.length >= 10 && s.enemies.length >= 5
+          && s.boss.y > 250 && s.boss.y < 390 && s.boss.x > 420 && s.boss.x < 860
+          && bossDist > 260 && s.player.y > s.boss.y + 30 && s.player.y < 540
+          && s.player.x > 190 && s.player.x < 1090)
+        : (s.ebullets.length >= 5 && s.enemies.length >= 3
+          && s.boss.y > 225 && s.boss.y < 425 && s.boss.x > 380 && s.boss.x < 920
+          && bossDist > 230 && s.player.y > s.boss.y - 40 && s.player.y < 560
+          && s.player.x > 170 && s.player.x < 1110);
+      const modeOk = lastResort ? (s.boss.mode === 4 || s.boss.mode === 3) : s.boss.mode === 4;
+      if (!(s.wave === 8 && s.player.alive && modeOk
         && s.boss.hp > s.boss.maxHp * 0.12 && frameOk)) return false;
       // The warden's bolts should be flying at the Maw, not past it.
       const toBoss = Math.atan2(s.boss.y - s.player.y, s.boss.x - s.player.x);

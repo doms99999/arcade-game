@@ -44,7 +44,7 @@ export const ENEMIES = [
   { name: 'Ember Imp', hp: 2, speed: 118, radius: 17, score: 60, color: '#ff7a2f', glow: '#ffb03a' },
   { name: 'Ash Moth', hp: 2, speed: 96, radius: 18, score: 90, color: '#ffb3e2', glow: '#ffd6f2' },
   { name: 'Cinder Splitter', hp: 5, speed: 62, radius: 26, score: 150, color: '#ffb03a', glow: '#ffd23a' },
-  { name: 'Cinder Shard', hp: 1, speed: 196, radius: 10, score: 30, color: '#ffd23a', glow: '#ffe98a' },
+  { name: 'Cinder Shard', hp: 1, speed: 196, radius: 10, score: 30, color: '#aef4ff', glow: '#d8fbff' },
   { name: 'Smoke Sniper', hp: 4, speed: 74, radius: 20, score: 180, color: '#9fd8ff', glow: '#d8f2ff' },
   { name: 'Magma Dasher', hp: 3, speed: 88, radius: 18, score: 200, color: '#ff3b30', glow: '#ff8a5c' },
   { name: 'Obsidian Bulwark', hp: 16, speed: 40, radius: 32, score: 350, color: '#8a5cff', glow: '#c4a6ff' },
@@ -102,7 +102,45 @@ export const FONT = '"Arial Black", Arial, Helvetica, sans-serif';
 export const FONT_BODY = 'Arial, Helvetica, sans-serif';
 export const BEST_KEY = 'merapi-warden-best';
 export const GAME_TITLE = 'MERAPI WARDEN';
-export const GAME_TAGLINE = 'Ring the bell. Ride the lava. Chain ×9.';
+export const GAME_TAGLINE = 'Ring the bell. Bank the chain. Chain ×9.';
+
+/**
+ * The caldera bell: the mountain's heart and the game's bank. Kills at a
+ * raised multiplier split their payout — the base score lands at once,
+ * the multiplier bonus piles into the chain bank, at risk. Touching the
+ * bell rings it: the bank pays out and a shockwave rolls through the
+ * spirits. A hull breach burns the bank unbanked. The bell then cools
+ * for a few seconds before it can ring again.
+ */
+export const BELL = {
+  x: 640, y: 386, r: 36,
+  cooldown: 7,
+  shockRadius: 310,
+  shockDamage: 3,
+  bossDamage: 7,
+};
+
+/**
+ * One trial per wave: a counted objective with a cash bonus, announced
+ * under the HUD. Grazes, point-blank kills and phase kills are the three
+ * risks the chain already pays for; the trial names one of them as the
+ * wave's job. Boss waves always trial grazes — the Maw's curtain is a
+ * graze farm for a warden brave enough to thread it.
+ */
+export function waveTrial(wave) {
+  if (wave % 4 === 0) return { kind: 'graze', target: 12, label: 'GRAZE 12' };
+  const rotation = [
+    { kind: 'graze', target: 10, label: 'GRAZE 10' },
+    { kind: 'pointblank', target: 5, label: 'POINT BLANK 5' },
+    { kind: 'phase', target: 3, label: 'PHASE KILL 3' },
+  ];
+  return rotation[(wave - 1) % rotation.length];
+}
+
+/** The trial completion bonus: grows with the wave, paid straight to score. */
+export function trialBonus(wave) {
+  return 500 + 150 * wave;
+}
 
 /** One-line control strip shown on the title and the early-wave banner. */
 export const CONTROL_LINE = 'WASD move · Mouse aim + hold to fire · SPACE dash · E bomb';

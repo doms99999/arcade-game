@@ -1,11 +1,11 @@
-# MERAPI WARDEN: 12 waves, 6 ash-spirit kinds, 4 weapon levels, a boss every 4th wave, graze-chain scoring
+# MERAPI WARDEN: ring the bell, bank the chain — 12 waves, 6 ash-spirit kinds, 4 weapon levels, wave trials, graze-chain ×9, Ashen Maw boss
 
 [![competition](https://make.fun/badge/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
 [![rank](https://make.fun/badge/best-arcade-game-20261201-2000/doms99999/arcade-game/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
 [![reward](https://make.fun/badge/best-arcade-game-20261201-2000/doms99999/arcade-game/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
 
 **Pitch: hold Mount Merapi's caldera against the ash spirits — and get paid
-for flying close. Ring the bell. Ride the lava. Chain ×9.**
+for flying close. Ring the bell. Bank the chain. Chain ×9.**
 
 You are the Warden, last keeper of the caldera shrine. Every wave the
 mountain sends its spirits up out of the ash: ember imps that swarm, ash
@@ -14,8 +14,11 @@ that telegraph their shots, magma dashers that lunge, and obsidian
 bulwarks whose stone faces turn frontal fire aside. Every fourth wave the
 Ashen Maw itself rises. Your score does not come from playing safe: graze
 ember fire by a hair, dash clean through a spirit for a phase kill, and
-finish kills point-blank to chain your multiplier to ×9 — then watch it
-bleed away if you hesitate.
+finish kills point-blank to chain your multiplier to ×9. The multiplier
+bonus does not land in your score — it piles into the **chain bank, at
+risk**, and only the caldera bell pays it out. Ring the bell at the
+crater's heart to bank thousands and roll a shockwave through the
+spirits; take a hull breach first and the bank burns unbanked.
 
 ## How it plays
 
@@ -23,7 +26,18 @@ bleed away if you hesitate.
   fire. Everything else — dash, blast charms, the chain — is mastery.
 - **Scoring pays for risk:** kills feed a chain multiplier (×1–×9); grazes
   (+10, chain-safe), phase kills (×3) and point-blank finishes (×2) pay
-  the brave. Taking a hit resets the chain and drops a weapon level.
+  the brave. The base payout lands at once; the multiplier bonus piles
+  into the chain bank, shown centre-frame as "CHAIN BANK 17,240 AT RISK"
+  while the chain runs hot. Touching the golden bell at the caldera's
+  heart banks it and fires a shockwave that sears and shoves every
+  spirit it crosses (the bell then cools for 7 seconds). Taking a hit
+  resets the chain, burns the unbanked bonus and drops a weapon level —
+  a shield save keeps the bank.
+- **Wave trials:** every wave names a counted job under the HUD —
+  "TRIAL: GRAZE 10 — 7/10", "TRIAL: POINT BLANK 5", "TRIAL: PHASE
+  KILL 3" — with a pip per deed owed and a cash bonus (500 + 150 per
+  wave) paid the moment it completes. Boss waves trial grazes: the Maw's
+  ember curtain is a graze farm for a warden brave enough to thread it.
 - **Readable escalation:** each spirit debuts with a banner naming the
   wave's objective ("WAVE 9 · LAVA SURGE — RING THE BELL, CHAIN ×9") and
   a spawn ring; snipers draw their aim line, dashers paint their lunge
@@ -39,21 +53,25 @@ bleed away if you hesitate.
   Maw charges when wounded, telegraphed by its lane, and its radial
   ember bursts thicken as it enrages.
 - **Arcade-complete:** boxed HUD panels — score huge top-centre, lives
-  top-left, wave and spirits-remaining top-right — a segmented ×1–×9
-  graze-chain bar with graze/kill counts at bottom-centre, a three-box
-  explainer strip (THE GRAZE / THE CHAIN / THE RISK) teaching the loop
-  in-frame with live numbers, a thick segmented boss health bar with
-  phase pips and a "PHASE III — ENRAGED" readout, wave banners, pause,
-  and a game over that names what destroyed you and breaks down wave,
-  kills, best chain, accuracy, grazes and time. R restarts the same
-  frame.
+  top-left, wave and spirits-remaining top-right — a trial strip with
+  progress pips under the HUD, one giant centre-frame chain-bank readout
+  while the chain runs hot, a segmented ×1–×9 graze-chain bar with the
+  bank, graze and kill counts at bottom-centre, a three-box explainer
+  strip on solid panels (THE GRAZE / THE CHAIN / THE RISK) teaching the
+  loop in-frame with live numbers, a thick segmented boss health bar
+  with phase pips and a "PHASE III — ENRAGED" readout, wave banners,
+  pause, and a game over that names what destroyed you and breaks down
+  wave, kills, best chain, accuracy, grazes, bell rings and time. R
+  restarts the same frame.
 - **Feel:** same-frame controls with a tiny true hitbox (the white core
   inside a neon warden ring), hit-stop on big kills, screen shake, dash
   trails, oversized outlined floating payouts that name their multiplier
-  ("+630 ×7"), one yellow chain ribbon when the chain runs hot, spirits
-  with faces that glare back, a Maw big enough to fill a third of the
-  frame, and synthesized WebAudio sound — a pentatonic bass pulse under
-  every wave, no audio files.
+  ("+630 ×7") — capped and clamped so a bell ring's payout crowd never
+  buries the hero — spirits with faces that glare back (horned imps,
+  ice-crystal shards, finned dashers), a golden bell the size of a
+  set-piece at the crater's heart, a Maw big enough to fill a third of
+  the frame, and synthesized WebAudio sound — a pentatonic bass pulse
+  under every wave, no audio files.
 
 ## Controls
 

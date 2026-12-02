@@ -11,9 +11,9 @@
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import {
-  EV_BIGKILL, EV_BOMB, EV_BOSS, EV_DASH, EV_GRAZE, EV_HIT, EV_KILL, EV_OVER,
-  EV_PHASE_KILL, EV_PICKUP, EV_POWER, EV_SHIELD_SAVE, EV_SHOOT, EV_WAVE_CLEAR,
-  createWorld,
+  EV_BELL, EV_BIGKILL, EV_BOMB, EV_BOSS, EV_DASH, EV_GRAZE, EV_HIT, EV_KILL,
+  EV_OVER, EV_PHASE_KILL, EV_PICKUP, EV_POWER, EV_SHIELD_SAVE, EV_SHOOT,
+  EV_TRIAL, EV_WAVE_CLEAR, createWorld,
 } from './world.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -81,6 +81,15 @@ function reactToEvents(events) {
     hitstop = Math.max(hitstop, 0.07);
   }
   if (events & EV_SHIELD_SAVE) audio.powerUp();
+  if (events & EV_BELL) {
+    audio.powerUp();
+    fx.shake = Math.max(fx.shake, 5);
+    announce(`Bell rung. Chain bank paid. Score ${world.state.score}.`);
+  }
+  if (events & EV_TRIAL) {
+    audio.waveClear();
+    announce(`Trial complete. Score ${world.state.score}.`);
+  }
   if (events & EV_HIT) {
     audio.playerHit();
     fx.shake = Math.max(fx.shake, 15);

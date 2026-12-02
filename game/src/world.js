@@ -5,11 +5,12 @@
 // bit flags, so the caller can play sounds and shake the screen without the
 // world knowing about either.
 import {
-  ENEMIES, FIELD, KIND_BOSS, KIND_BULWARK, KIND_DASHER, KIND_IMP, KIND_MOTH,
-  KIND_SHARD, KIND_SNIPER, KIND_SPLITTER, LAVA_POOLS, LIVES, MAX_BOMBS,
-  MOD_ASH_STORM, MOD_EMBER_RAIN, MOD_LAVA_SURGE, MULT_MAX, PICKUPS,
-  PICK_BOMB, PICK_CORE, PICK_LIFE, PICK_PRISM, PICK_SHIELD, PLAYER,
-  START_BOMBS, STEP, WEAPON_MAX, waveModifier, waveRecipe,
+  BELL, ENEMIES, FIELD, KIND_BOSS, KIND_BULWARK, KIND_DASHER, KIND_IMP,
+  KIND_MOTH, KIND_SHARD, KIND_SNIPER, KIND_SPLITTER, LAVA_POOLS, LIVES,
+  MAX_BOMBS, MOD_ASH_STORM, MOD_EMBER_RAIN, MOD_LAVA_SURGE, MULT_MAX,
+  PICKUPS, PICK_BOMB, PICK_CORE, PICK_LIFE, PICK_PRISM, PICK_SHIELD,
+  PLAYER, START_BOMBS, STEP, WEAPON_MAX, trialBonus, waveModifier,
+  waveRecipe, waveTrial,
 } from './config.js';
 import { chance, range } from './random.js';
 
@@ -27,6 +28,8 @@ export const EV_BOMB = 1024;
 export const EV_DASH = 2048;
 export const EV_PHASE_KILL = 4096;
 export const EV_SHIELD_SAVE = 8192;
+export const EV_BELL = 16384;
+export const EV_TRIAL = 32768;
 
 const ARENA = {
   left: FIELD.margin,
@@ -63,6 +66,11 @@ export function createWorld(random) {
     modifier: 0, windX: 0, lavaScale: 1, boss: null,
     deathCause: '', lastKillKind: -1, over: false, spawnQueue: [],
     bannerWave: 1, emberTimer: 0, shakeHint: 0,
+    // The chain bank: multiplier bonus waiting at risk for the bell.
+    chainBank: 0, bankBest: 0, lastBanked: 0,
+    bell: { cd: 0, ringT: 0, rings: 0 },
+    shockwave: { t: 0, r: 0, hitIds: [] },
+    trial: { kind: 'graze', target: 10, label: 'GRAZE 10', count: 0, done: false },
   };
   let nextId = 1;
 
@@ -99,6 +107,15 @@ export function createWorld(random) {
     state.nextLifeAt = 15000;
     state.over = false;
     state.deathCause = '';
+    state.chainBank = 0;
+    state.bankBest = 0;
+    state.lastBanked = 0;
+    state.bell.cd = 0;
+    state.bell.ringT = 0;
+    state.bell.rings = 0;
+    state.shockwave.t = 0;
+    state.shockwave.r = 0;
+    state.shockwave.hitIds.length = 0;
     startWave(1);
   }
 
@@ -112,6 +129,8 @@ export function createWorld(random) {
     state.hitThisWave = false;
     state.boss = null;
     state.emberTimer = 1.4;
+    const trial = waveTrial(wave);
+    state.trial = { ...trial, count: 0, done: false };
     const recipe = waveRecipe(wave);
     state.spawnQueue = [];
     for (const group of recipe.groups) {
@@ -143,9 +162,13 @@ export function createWorld(random) {
 
   function addScore(base, x, y, label) {
     const gained = Math.round(base * state.multiplier);
-    state.score += gained;
-    // Scoring theatre: every payout names its multiplier, so the chain
-    // reads as money on screen, not as a HUD footnote.
+    // The split payout: the base lands in the score at once, the
+    // multiplier bonus piles into the chain bank at risk. The floater
+    // still names the full multiplied value, so the chain reads as money
+    // on screen — money the bell has not banked yet.
+    state.score += base;
+    state.chainBank += gained - base;
+    if (state.chainBank > state.bankBest) state.bankBest = state.chainBank;
     const shown = gained.toLocaleString('en-US');
     if (label) floater(x, y - 24, `${label} +${shown}`, '#ffd23a', 30);
     else if (gained >= 100) {
@@ -159,6 +182,32 @@ export function createWorld(random) {
       }
     }
     return gained;
+  }
+
+  /** Pay the chain bank into the score (bell ring or wave clear). */
+  function bankChain(x, y, label) {
+    const amount = state.chainBank;
+    if (amount <= 0) return 0;
+    state.score += amount;
+    state.lastBanked = amount;
+    state.chainBank = 0;
+    floater(x, y, `${label} +${amount.toLocaleString('en-US')}`, '#ffd23a', 34);
+    return amount;
+  }
+
+  /** Count one trial deed; completing the trial pays its bonus at once. */
+  function trialProgress(kind, events) {
+    const trial = state.trial;
+    if (trial.done || trial.kind !== kind) return;
+    trial.count += 1;
+    if (trial.count >= trial.target) {
+      trial.done = true;
+      const bonus = trialBonus(state.wave);
+      state.score += bonus;
+      floater(FIELD.width / 2, 250, `TRIAL COMPLETE +${bonus.toLocaleString('en-US')}`, '#3affc8', 30);
+      burst(player.x, player.y, '#3affc8', 18, 220, 4, 0.5);
+      events.value |= EV_TRIAL;
+    }
   }
 
   function chainKill() {
@@ -241,9 +290,11 @@ export function createWorld(random) {
       label = 'PHASE KILL';
       state.phaseKills += 1;
       events.value |= EV_PHASE_KILL;
+      trialProgress('phase', events);
     } else if (near && enemy.kind !== KIND_SHARD) {
       base *= 2;
       label = 'POINT BLANK ×2';
+      trialProgress('pointblank', events);
     }
     addScore(base, enemy.x, enemy.y, label);
     burst(enemy.x, enemy.y, def.color, enemy.kind === KIND_BOSS ? 90 : 16, 240, 5, 0.55);
@@ -278,6 +329,12 @@ export function createWorld(random) {
     state.lives -= 1;
     state.streak = 0;
     state.multiplier = 1;
+    // The risk made real: a hull breach burns the unbanked chain bonus.
+    // (A shield save above keeps the bank — the ward held, the chain lives.)
+    if (state.chainBank > 0) {
+      floater(player.x, player.y - 58, `CHAIN BANK LOST −${state.chainBank.toLocaleString('en-US')}`, '#ff3b30', 26);
+      state.chainBank = 0;
+    }
     player.weapon = Math.max(1, player.weapon - 1);
     state.deathCause = cause;
     burst(player.x, player.y, '#ffe9b0', 34, 320, 5, 0.7);
@@ -539,8 +596,8 @@ export function createWorld(random) {
       if (enemy.modeT <= 0) { enemy.mode = 0; enemy.modeT = 1.2; enemy.vx = 0; enemy.vy = 0; }
       return;
     }
-    const anchorX = FIELD.width / 2 + Math.sin(enemy.t * 0.45) * 300;
-    const anchorY = 258 + Math.sin(enemy.t * 0.8) * 36;
+    const anchorX = FIELD.width / 2 + Math.sin(enemy.t * 0.45) * 240;
+    const anchorY = 296 + Math.sin(enemy.t * 0.8) * 34;
     enemy.vx = (anchorX - enemy.x) * 1.6;
     enemy.vy = (anchorY - enemy.y) * 1.6;
     enemy.fireCd -= STEP;
@@ -594,6 +651,7 @@ export function createWorld(random) {
 
   function registerGraze(x, y, events) {
     state.grazes += 1;
+    trialProgress('graze', events);
     chainKill();
     addScore(10, x, y, '');
     floater(player.x, player.y - 30, 'GRAZE +10', '#3affc8', 22);
@@ -707,6 +765,51 @@ export function createWorld(random) {
     }
   }
 
+  /**
+   * The bell at the caldera's heart. Touching it while it is armed rings
+   * it: the chain bank pays out and a shockwave rolls outward, searing
+   * and shoving every spirit it crosses. The bell then cools for a few
+   * seconds — banking is a trip the warden must plan, not a button.
+   */
+  function stepBell(events) {
+    const bell = state.bell;
+    bell.cd -= STEP;
+    bell.ringT -= STEP;
+    const wave = state.shockwave;
+    if (wave.t > 0) {
+      wave.t -= STEP;
+      wave.r = BELL.shockRadius * (1 - Math.max(0, wave.t) / 0.5);
+      for (const enemy of state.enemies) {
+        if (enemy.dead || enemy.hp <= 0 || wave.hitIds.includes(enemy.id)) continue;
+        const d = Math.hypot(enemy.x - BELL.x, enemy.y - BELL.y);
+        if (Math.abs(d - wave.r) < 46) {
+          wave.hitIds.push(enemy.id);
+          enemy.hp -= enemy.kind === KIND_BOSS ? BELL.bossDamage : BELL.shockDamage;
+          enemy.flash = 0.12;
+          const ux = (enemy.x - BELL.x) / (d || 1);
+          const uy = (enemy.y - BELL.y) / (d || 1);
+          enemy.x = clamp(enemy.x + ux * 30, ARENA.left + 16, ARENA.right - 16);
+          enemy.y = clamp(enemy.y + uy * 30, ARENA.top + 16, ARENA.bottom - 16);
+          burst(enemy.x, enemy.y, '#ffd23a', 6, 180, 3.5, 0.3);
+        }
+      }
+    }
+    if (!player.alive || bell.cd > 0) return;
+    const d = Math.hypot(player.x - BELL.x, player.y - BELL.y);
+    if (d < BELL.r + 16) {
+      bell.cd = BELL.cooldown;
+      bell.ringT = 0.5;
+      bell.rings += 1;
+      wave.t = 0.5;
+      wave.r = 0;
+      wave.hitIds.length = 0;
+      bankChain(BELL.x, BELL.y - 74, 'BELL BANKED');
+      burst(BELL.x, BELL.y, '#ffd23a', 26, 300, 4.5, 0.55);
+      burst(BELL.x, BELL.y, '#fff6dd', 12, 190, 3, 0.4);
+      events.value |= EV_BELL;
+    }
+  }
+
   function stepSpawns(events) {
     state.waveTime += STEP;
     while (state.spawnQueue.length > 0 && state.spawnQueue[0].at <= state.waveTime) {
@@ -781,6 +884,7 @@ export function createWorld(random) {
     if (state.waveState === 'banner') {
       state.waveTimer -= STEP;
       stepPlayer(input, events);
+      stepBell(events);
       if (state.waveTimer <= 0) state.waveState = 'active';
     } else if (state.waveState === 'active') {
       stepSpawns(events);
@@ -798,9 +902,13 @@ export function createWorld(random) {
       }
       stepBullets(events);
       stepPickups(events);
+      stepBell(events);
       if (state.spawnQueue.length === 0 && state.warnings.length === 0 && state.enemies.length === 0 && !state.over) {
         state.waveState = 'clear';
         state.waveTimer = 2.3;
+        // A cleared wave banks whatever the bell never got to: the chain
+        // survived the wave, so the mountain pays it out.
+        bankChain(FIELD.width / 2, 356, 'CHAIN BANKED');
         const clearBonus = 150 * state.wave + (state.hitThisWave ? 0 : 400);
         addScore(clearBonus, FIELD.width / 2, 300, state.hitThisWave ? 'WAVE CLEAR' : 'FLAWLESS WAVE +500');
         events.value |= EV_WAVE_CLEAR;
@@ -809,6 +917,7 @@ export function createWorld(random) {
       state.waveTimer -= STEP;
       stepPlayer(input, events);
       stepPickups(events);
+      stepBell(events);
       if (state.waveTimer <= 0) startWave(state.wave + 1);
     }
     stepFx();

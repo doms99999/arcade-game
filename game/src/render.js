@@ -5,11 +5,11 @@
 // the HUD keeps the score huge at the top, lives in the top-left corner and
 // the wave at the top-right, exactly where an arcade eye expects them.
 import {
-  CONTROL_LINE, ENEMIES, FIELD, FONT, FONT_BODY, GAME_TAGLINE, GAME_TITLE,
-  KIND_BOSS, KIND_BULWARK, KIND_DASHER, KIND_IMP, KIND_MOTH, KIND_SHARD,
-  KIND_SNIPER, KIND_SPLITTER, LAVA_POOLS, MODIFIERS, PALETTE, PICKUPS,
-  PICK_BOMB, PICK_CORE, PICK_LIFE, PICK_PRISM, PICK_SHIELD, fitView,
-  waveHeadline, waveObjective,
+  BELL, CONTROL_LINE, ENEMIES, FIELD, FONT, FONT_BODY, GAME_TAGLINE,
+  GAME_TITLE, KIND_BOSS, KIND_BULWARK, KIND_DASHER, KIND_IMP, KIND_MOTH,
+  KIND_SHARD, KIND_SNIPER, KIND_SPLITTER, LAVA_POOLS, MODIFIERS, PALETTE,
+  PICKUPS, PICK_BOMB, PICK_CORE, PICK_LIFE, PICK_PRISM, PICK_SHIELD,
+  fitView, trialBonus, waveHeadline, waveObjective,
 } from './config.js';
 
 export const SCREEN_TITLE = 'title';
@@ -190,6 +190,124 @@ export function createRenderer(canvas) {
     }
   }
 
+  /**
+   * The caldera bell, drawn as the arena's set-piece: a golden bell on a
+   * basalt plinth at the crater's heart, ringed by its banking radius.
+   * Armed, it glows and pulses with the size of the bank it holds;
+   * cooling, a progress arc shows the re-arm. The namesake mechanic is
+   * never off-screen and never small.
+   */
+  function drawBell(state, time) {
+    const bell = state.bell;
+    const armed = bell.cd <= 0;
+    const ringPulse = bell.ringT > 0 ? bell.ringT / 0.5 : 0;
+    context.save();
+    context.translate(BELL.x, BELL.y);
+    // Plinth and banking radius.
+    context.fillStyle = '#0d1226';
+    context.beginPath();
+    context.ellipse(0, 30, 58, 16, 0, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = armed ? 'rgba(255,210,58,0.85)' : 'rgba(174,186,221,0.4)';
+    context.lineWidth = 3;
+    context.setLineDash([10, 8]);
+    context.beginPath();
+    context.arc(0, 0, BELL.r + 14 + Math.sin(time * 3) * 2, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+    // Cooldown arc: how close the next ring is.
+    if (!armed) {
+      const frac = 1 - bell.cd / BELL.cooldown;
+      context.strokeStyle = '#ffd23a';
+      context.lineWidth = 5;
+      context.beginPath();
+      context.arc(0, 0, BELL.r + 22, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      context.stroke();
+    }
+    // Halo: brighter as the bank at risk grows.
+    const haloR = 86 + Math.min(40, state.chainBank / 160) + ringPulse * 30;
+    const halo = context.createRadialGradient(0, 0, 6, 0, 0, haloR);
+    halo.addColorStop(0, armed ? 'rgba(255,210,58,0.34)' : 'rgba(255,210,58,0.10)');
+    halo.addColorStop(1, 'rgba(255,210,58,0)');
+    context.fillStyle = halo;
+    context.beginPath();
+    context.arc(0, 0, haloR, 0, Math.PI * 2);
+    context.fill();
+    // The bell itself: dome, flared skirt, clapper, crown loop. It
+    // swings for half a second after a ring.
+    const swing = ringPulse > 0 ? Math.sin(ringPulse * Math.PI * 5) * 0.16 * ringPulse : Math.sin(time * 1.6) * 0.03;
+    context.rotate(swing);
+    context.shadowColor = '#ffd23a';
+    context.shadowBlur = armed ? 22 : 6;
+    const bellGrad = context.createLinearGradient(-30, -34, 30, 30);
+    bellGrad.addColorStop(0, '#ffe98a');
+    bellGrad.addColorStop(0.5, '#ffb03a');
+    bellGrad.addColorStop(1, '#c47b16');
+    context.fillStyle = bellGrad;
+    context.beginPath();
+    context.moveTo(-7, -36);
+    context.quadraticCurveTo(-26, -30, -28, -6);
+    context.quadraticCurveTo(-29, 12, -38, 24);
+    context.lineTo(38, 24);
+    context.quadraticCurveTo(29, 12, 28, -6);
+    context.quadraticCurveTo(26, -30, 7, -36);
+    context.closePath();
+    context.fill();
+    context.shadowBlur = 0;
+    context.fillStyle = '#8a5a10';
+    context.fillRect(-38, 24, 76, 6);
+    context.beginPath();
+    context.arc(0, 34, 7, 0, Math.PI * 2);
+    context.fillStyle = '#5e3d08';
+    context.fill();
+    context.strokeStyle = '#ffe98a';
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(0, -40, 8, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = 'rgba(94,61,8,0.7)';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(-27, 8);
+    context.quadraticCurveTo(0, 16, 27, 8);
+    context.stroke();
+    context.restore();
+    // The invitation, only while there is money to bank. Outlined like a
+    // floater so a spirit drifting behind it cannot erase the words.
+    if (armed && state.chainBank >= 300) {
+      context.font = `21px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.lineWidth = 5;
+      context.strokeStyle = 'rgba(10,8,24,0.9)';
+      context.strokeText('RING THE BELL', BELL.x, BELL.y + 66);
+      text('RING THE BELL', BELL.x, BELL.y + 66, 21, '#ffd23a');
+    } else if (!armed) {
+      text('BELL COOLING', BELL.x, BELL.y + 66, 16, PALETTE.hudDim, 'center', FONT_BODY);
+    }
+  }
+
+  /** The ring's shockwave: a gold ring rolling out through the spirits. */
+  function drawShockwave(state) {
+    const wave = state.shockwave;
+    if (wave.t <= 0) return;
+    const alpha = Math.max(0, wave.t / 0.5);
+    context.save();
+    context.strokeStyle = `rgba(255,210,58,${0.85 * alpha})`;
+    context.lineWidth = 7;
+    context.shadowColor = '#ffd23a';
+    context.shadowBlur = 16;
+    context.beginPath();
+    context.arc(BELL.x, BELL.y, wave.r, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = `rgba(255,246,221,${0.5 * alpha})`;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(BELL.x, BELL.y, Math.max(0, wave.r - 16), 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
   function drawWarnings(state) {
     for (const w of state.warnings) {
       const def = ENEMIES[w.kind];
@@ -301,19 +419,35 @@ export function createRenderer(canvas) {
     spriteBody(enemy, (def) => {
       context.rotate(enemy.angle);
       const flicker = 1 + Math.sin(time * 14 + enemy.phase) * 0.12;
+      // A horned flame teardrop: two curved horns over a round ember
+      // body, so the imp reads as a little demon, not another dart.
       context.fillStyle = def.color;
       context.beginPath();
-      context.moveTo(18 * flicker, 0);
-      context.lineTo(-10, -13);
-      context.lineTo(-5, 0);
-      context.lineTo(-10, 13);
+      context.moveTo(20 * flicker, 0);
+      context.quadraticCurveTo(8, -15, -4, -14);
+      context.quadraticCurveTo(-15, -13, -13, 0);
+      context.quadraticCurveTo(-15, 13, -4, 14);
+      context.quadraticCurveTo(8, 15, 20 * flicker, 0);
       context.closePath();
       context.fill();
-      drawEyes(3, 0, 4.6, 3.4, true);
+      context.fillStyle = '#7a2408';
+      for (const side of [-1, 1]) {
+        context.beginPath();
+        context.moveTo(-2, side * 12);
+        context.quadraticCurveTo(-12, side * 20, -18, side * 17);
+        context.quadraticCurveTo(-10, side * 10, -2, side * 9);
+        context.closePath();
+        context.fill();
+      }
+      context.fillStyle = '#ffe98a';
+      context.beginPath();
+      context.arc(-3, 0, 6.5, 0, Math.PI * 2);
+      context.fill();
+      drawEyes(4, 0, 4.8, 3.6, true);
       context.strokeStyle = '#7a2408';
       context.lineWidth = 1.8;
       context.beginPath();
-      context.arc(9, 0, 3.4, -0.7, 0.7);
+      context.arc(10, 0, 3.6, -0.7, 0.7);
       context.stroke();
     });
   }
@@ -370,15 +504,30 @@ export function createRenderer(canvas) {
   function drawShard(enemy) {
     spriteBody(enemy, (def) => {
       context.rotate(enemy.angle);
+      // An ice-blue crystal diamond with a white core: the one cold
+      // colour on a warm field, so a shed shard never reads as a bullet
+      // or as its amber parent.
       context.fillStyle = def.color;
       context.beginPath();
-      context.moveTo(11, 0);
-      context.lineTo(-7, -7);
-      context.lineTo(-3, 0);
-      context.lineTo(-7, 7);
+      context.moveTo(14, 0);
+      context.lineTo(0, -9);
+      context.lineTo(-12, 0);
+      context.lineTo(0, 9);
       context.closePath();
       context.fill();
-      drawEyes(1, 0, 2.8, 2.1, true);
+      context.strokeStyle = '#3a7ca5';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(-12, 0);
+      context.lineTo(14, 0);
+      context.moveTo(0, -9);
+      context.lineTo(0, 9);
+      context.stroke();
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(1, 0, 3.2, 0, Math.PI * 2);
+      context.fill();
+      drawEyes(3, 0, 3.4, 2.2, true);
     });
   }
 
@@ -437,20 +586,24 @@ export function createRenderer(canvas) {
       context.translate(shake, 0);
       context.fillStyle = def.color;
       context.beginPath();
-      context.moveTo(22, 0);
-      context.lineTo(-8, -14);
-      context.lineTo(-14, 0);
-      context.lineTo(-8, 14);
+      context.moveTo(24, 0);
+      context.lineTo(-6, -11);
+      context.lineTo(-10, -19);
+      context.lineTo(-15, 0);
+      context.lineTo(-10, 19);
+      context.lineTo(-6, 11);
       context.closePath();
       context.fill();
       context.fillStyle = '#ffd23a';
       context.beginPath();
-      context.moveTo(22, 0);
+      context.moveTo(24, 0);
       context.lineTo(2, -5);
       context.lineTo(2, 5);
       context.closePath();
       context.fill();
-      drawEyes(6, 0, 4.2, 2.9, true);
+      context.fillStyle = '#fff3e0';
+      context.fillRect(-9, -2.5, 12, 5);
+      drawEyes(7, 0, 4.4, 3.0, true);
     });
   }
 
@@ -589,7 +742,7 @@ export function createRenderer(canvas) {
       // Eyes above the jaw hinge, large and furious: the Maw glares at
       // the warden it is about to charge.
       drawEyes(16, 0, 29, 9.5, true);
-    }, 1.95);
+    }, 2.45);
   }
 
   function drawEnemy(enemy, time) {
@@ -719,13 +872,13 @@ export function createRenderer(canvas) {
     context.shadowColor = '#3affc8';
     context.shadowBlur = 14;
     context.beginPath();
-    context.arc(p.x, p.y, 41, 0, Math.PI * 2);
+    context.arc(p.x, p.y, 47, 0, Math.PI * 2);
     context.stroke();
     context.restore();
     context.save();
     context.translate(p.x, p.y);
     context.rotate(p.angle);
-    context.scale(1.92, 1.92);
+    context.scale(2.25, 2.25);
     context.shadowColor = '#ffd23a';
     context.shadowBlur = 18;
     const flame = 10 + Math.sin(time * 24) * 4 + (p.dashT > 0 ? 16 : 0);
@@ -794,24 +947,31 @@ export function createRenderer(canvas) {
   }
 
   function drawFloaters(state) {
-    // De-overlap: payouts landing on the same spot stack upward instead
-    // of printing through each other.
+    // Floater discipline: at most the seven freshest payouts draw, each
+    // clamped fully inside the arena by its measured width, de-overlapped
+    // by at most two steps, and never printed across the HUD band or the
+    // chain-bank panel. A bell ring pays out a crowd at once; without
+    // this the frame drowns in its own score text.
     const placed = [];
-    for (const f of state.floaters) {
-      let fy = f.y;
+    const bankPanelUp = state.multiplier >= 5 && state.streakIdle < 1.1 && !state.boss;
+    for (const f of state.floaters.slice(-7)) {
+      const size = Math.max(24, f.size * 1.85);
+      context.font = `${size}px ${FONT}`;
+      const half = context.measureText(f.text).width / 2;
+      const fx2 = Math.max(half + 34, Math.min(FIELD.width - half - 34, f.x));
+      let fy = Math.max(158, Math.min(592, f.y));
+      if (bankPanelUp && Math.abs(fx2 - FIELD.width / 2) < 360) fy = Math.max(fy, 298);
       let guard = 0;
-      while (guard < 4 && placed.some((p) => Math.abs(p.x - f.x) < 200 && Math.abs(p.y - fy) < 38)) {
-        fy -= 40;
+      while (guard < 2 && placed.some((p) => Math.abs(p.x - fx2) < 220 && Math.abs(p.y - fy) < 40)) {
+        fy += 42;
         guard += 1;
       }
-      placed.push({ x: f.x, y: fy });
+      fy = Math.min(592, fy);
+      placed.push({ x: fx2, y: fy });
       context.globalAlpha = Math.max(0, Math.min(1, f.life / (f.maxLife * 0.6)));
       // Scoring theatre: floaters render at nearly double their sim size
       // with a heavy dark outline, so a payout reads at contact-sheet
       // scale over any glow behind it.
-      const size = Math.max(24, f.size * 1.85);
-      const fx2 = Math.max(140, Math.min(FIELD.width - 140, f.x));
-      context.font = `${size}px ${FONT}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.lineWidth = 6;
@@ -907,19 +1067,36 @@ export function createRenderer(canvas) {
       context.lineWidth = 2;
       context.strokeRect(FIELD.width / 2 - w / 2, 128, w, 22);
     }
-    // A fresh high chain earns ONE banner: a yellow ribbon in the
-    // playfield, sample-tier style. The bottom panel is the meter; this
-    // ribbon is the announcement, and the two never say the same words.
-    if (screen === SCREEN_PLAY && state.multiplier >= 5 && state.streakIdle < 0.7 && !state.boss) {
-      context.fillStyle = '#ffd23a';
-      context.beginPath();
-      context.moveTo(FIELD.width / 2 - 240, 178);
-      context.lineTo(FIELD.width / 2 + 215, 178);
-      context.lineTo(FIELD.width / 2 + 240, 210);
-      context.lineTo(FIELD.width / 2 - 215, 210);
-      context.closePath();
-      context.fill();
-      text(`×${state.multiplier} CHAIN — GRAZE PAYS ×${state.multiplier}`, FIELD.width / 2, 195, 27, '#14102a');
+    // The trial strip: the wave's counted job, under the top HUD (below
+    // the boss bar when the Maw is up), with one pip per deed owed.
+    if (screen === SCREEN_PLAY && state.waveState === 'active') {
+      const trial = state.trial;
+      const ty = state.boss ? 168 : 100;
+      const tw = 560;
+      hudPanel(FIELD.width / 2 - tw / 2, ty, tw, 40);
+      if (trial.done) {
+        text(`TRIAL COMPLETE ✓ +${trialBonus(state.wave).toLocaleString('en-US')}`, FIELD.width / 2, ty + 21, 24, '#3affc8');
+      } else {
+        text(`TRIAL: ${trial.label} — ${trial.count}/${trial.target}`, FIELD.width / 2 - 60, ty + 21, 24, '#ffc23a');
+        const pipW = 14;
+        const pipsX = FIELD.width / 2 + 118;
+        for (let i = 0; i < trial.target; i += 1) {
+          context.fillStyle = i < trial.count ? '#3affc8' : 'rgba(255,243,224,0.2)';
+          context.fillRect(pipsX + i * (pipW + 3), ty + 13, pipW, 14);
+        }
+      }
+    }
+    // The chain-bank theatre: ONE giant message centre-frame while the
+    // chain runs hot — the multiplier, the money at risk under it, and
+    // the bell that banks it. Sample-tier frames put their bank number
+    // where the eye lands first; so does this one.
+    if (screen === SCREEN_PLAY && state.multiplier >= 5 && state.streakIdle < 1.1 && !state.boss) {
+      const cx = FIELD.width / 2;
+      const bankShown = state.chainBank.toLocaleString('en-US');
+      hudPanel(cx - 330, 150, 660, 118);
+      text(`×${state.multiplier} CHAIN!`, cx, 186, 58, '#3affc8');
+      text(`CHAIN BANK ${bankShown} AT RISK`, cx, 228, 34, '#ffd23a');
+      text(state.bell.cd <= 0 ? 'RING THE BELL TO BANK IT' : 'BELL COOLING — KEEP THE CHAIN ALIVE', cx, 256, 17, PALETTE.hudDim, 'center', FONT_BODY);
     }
     // Bottom band: weapon left, the segmented graze-chain bar centre,
     // make.fun right. The chain is the game's signature number, so it
@@ -933,24 +1110,24 @@ export function createRenderer(canvas) {
     text(`BLAST ×${state.player.bombs}`, 42, 676, 24, '#ff5c8a', 'left');
     text('SPACE DASH', 310, 626, 14, PALETTE.hudDim, 'right', FONT_BODY);
     hudPanel(440, 606, 400, 88);
-    text('GRAZE CHAIN', FIELD.width / 2 - 118, 630, 24, PALETTE.hudDim, 'center', FONT_BODY);
-    text(`×${state.multiplier}`, FIELD.width / 2 + 96, 632, 44, multColor);
+    text('GRAZE CHAIN', FIELD.width / 2 - 118, 626, 24, PALETTE.hudDim, 'center', FONT_BODY);
+    text(`×${state.multiplier}`, FIELD.width / 2 + 96, 626, 40, multColor);
     const segW = 36;
     const segGap = 4;
     const barX = FIELD.width / 2 - (9 * segW + 8 * segGap) / 2;
     for (let i = 0; i < 9; i += 1) {
       const sx = barX + i * (segW + segGap);
       context.fillStyle = 'rgba(255,243,224,0.16)';
-      context.fillRect(sx, 648, segW, 16);
+      context.fillRect(sx, 650, segW, 16);
       if (i < state.multiplier - 1) {
         context.fillStyle = multColor;
-        context.fillRect(sx, 648, segW, 16);
+        context.fillRect(sx, 650, segW, 16);
       } else if (i === state.multiplier - 1) {
         context.fillStyle = multColor;
-        context.fillRect(sx, 648, segW * Math.max(0.18, (state.streak % 8) / 8), 16);
+        context.fillRect(sx, 650, segW * Math.max(0.18, (state.streak % 8) / 8), 16);
       }
     }
-    text(`GRAZE ${state.grazes} · KILLS ${state.kills} · BEST ×${state.bestMult}`, FIELD.width / 2, 680, 16, PALETTE.hudDim, 'center', FONT_BODY);
+    text(`BANK ${state.chainBank.toLocaleString('en-US')} · GRAZE ${state.grazes} · KILLS ${state.kills}`, FIELD.width / 2, 680, 16, state.chainBank > 0 ? '#ffd23a' : PALETTE.hudDim, 'center', FONT_BODY);
     hudPanel(954, 606, 300, 88);
     context.save();
     context.translate(1058, 636);
@@ -976,20 +1153,22 @@ export function createRenderer(canvas) {
     // tutorial pasted over the game.
     if (screen === SCREEN_PLAY) {
       const boxes = [
-        ['THE GRAZE', `SKIM EMBER FIRE — ${state.grazes} GRAZES`, 'NEAR MISSES FEED THE CHAIN'],
-        ['THE CHAIN', `KILLS PAY ×${state.multiplier} — UP TO ×9`, `BEST ×${state.bestMult} · ${state.kills} KILLS`],
-        ['THE RISK', 'DASH THROUGH SPIRITS — PHASE KILL ×3', 'POINT-BLANK KILLS PAY ×2'],
+        ['THE GRAZE', 'SKIM EMBER FIRE', `${state.grazes} GRAZES · FEEDS ×9`],
+        ['THE CHAIN', `KILLS BANK ×${state.multiplier} BONUS`, `BANK ${state.chainBank.toLocaleString('en-US')} AT RISK`],
+        ['THE RISK', 'RING THE BELL TO BANK', 'A HIT BURNS THE BANK'],
       ];
       boxes.forEach(([head, line1, line2], i) => {
-        const bx = 196 + i * 300;
-        context.fillStyle = 'rgba(8,10,28,0.78)';
-        context.fillRect(bx, 540, 288, 58);
-        context.strokeStyle = 'rgba(255,176,58,0.55)';
-        context.lineWidth = 1.5;
-        context.strokeRect(bx, 540, 288, 58);
-        text(head, bx + 14, 554, 16, '#3affc8', 'left', FONT_BODY);
-        text(line1, bx + 14, 574, 15, PALETTE.hudInk, 'left', FONT_BODY);
-        text(line2, bx + 14, 590, 13, PALETTE.hudDim, 'left', FONT_BODY);
+        const bx = 190 + i * 304;
+        // Solid panels: explainer text never sits on lava or glow, so it
+        // reads at thumbnail size instead of dissolving into the floor.
+        context.fillStyle = 'rgba(8,10,28,0.95)';
+        context.fillRect(bx, 532, 292, 66);
+        context.strokeStyle = '#ffb03a';
+        context.lineWidth = 2;
+        context.strokeRect(bx, 532, 292, 66);
+        text(head, bx + 16, 548, 20, '#3affc8', 'left');
+        text(line1, bx + 16, 570, 17, PALETTE.hudInk, 'left', FONT_BODY);
+        text(line2, bx + 16, 587, 15, '#ffc23a', 'left', FONT_BODY);
       });
     }
   }
@@ -1046,7 +1225,7 @@ export function createRenderer(canvas) {
     text(GAME_TITLE, FIELD.width / 2, 168, 84, PALETTE.accent);
     text(GAME_TAGLINE, FIELD.width / 2, 220, 30, '#3affc8');
     text('12 waves · 6 ash-spirit kinds · 4 weapon levels · boss every 4th wave', FIELD.width / 2, 254, 19, '#ffc23a', 'center', FONT_BODY);
-    text('Graze ember fire and dash through spirits to chain your multiplier to ×9', FIELD.width / 2, 278, 18, PALETTE.hudDim, 'center', FONT_BODY);
+    text('Graze ember fire to chain ×9 — the bonus banks at risk until you ring the bell', FIELD.width / 2, 278, 18, PALETTE.hudDim, 'center', FONT_BODY);
     const legend = [KIND_IMP, KIND_MOTH, KIND_SPLITTER, KIND_SNIPER, KIND_DASHER, KIND_BULWARK];
     legend.forEach((kind, i) => {
       const lx = 330 + (i % 3) * 210;
@@ -1085,7 +1264,7 @@ export function createRenderer(canvas) {
     const minutes = Math.floor(state.timeAlive / 60);
     const seconds = Math.floor(state.timeAlive % 60);
     text(`WAVE ${state.wave} · KILLS ${state.kills} · BEST CHAIN ×${state.bestMult}`, FIELD.width / 2, 432, 30, PALETTE.hudInk);
-    text(`ACCURACY ${accuracy}% · GRAZES ${state.grazes} · TIME ${minutes}:${String(seconds).padStart(2, '0')}`, FIELD.width / 2, 472, 24, PALETTE.hudDim, 'center', FONT_BODY);
+    text(`ACCURACY ${accuracy}% · GRAZES ${state.grazes} · BELL RINGS ${state.bell.rings} · TIME ${minutes}:${String(seconds).padStart(2, '0')}`, FIELD.width / 2, 472, 24, PALETTE.hudDim, 'center', FONT_BODY);
     text(`BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 512, 22, '#ffc23a', 'center', FONT_BODY);
     text('PRESS R OR CLICK — INSTANT RETRY', FIELD.width / 2, 556, 27, '#3affc8');
   }
@@ -1103,9 +1282,11 @@ export function createRenderer(canvas) {
       return;
     }
     drawBackdrop(state, time);
+    drawBell(state, time);
     drawWarnings(state);
     drawPickups(state, time);
     for (const enemy of state.enemies) drawEnemy(enemy, time);
+    drawShockwave(state);
     drawBullets(state);
     drawPlayer(state, time);
     drawParticles(state);

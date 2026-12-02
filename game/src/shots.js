@@ -5,7 +5,7 @@
 // the same seed always gives the same frame. The game-over scene banks a
 // score with the strong pilot, then hands over to a careless one, as a
 // tired player's last wave goes.
-import { FIELD, LAVA_POOLS, STEP } from './config.js';
+import { BELL, FIELD, LAVA_POOLS, STEP } from './config.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const MAX_STEPS = 60 * 240;
@@ -104,6 +104,15 @@ function strongPilot(state) {
   if (p.x > FIELD.width - 170) mx -= 1.6;
   if (p.y < 210) my += 1.6;
   if (p.y > FIELD.height - 160) my -= 1.6;
+  // Bank the chain: with real money at risk and the bell armed, the
+  // warden flies the bonus home — the same trip a scoring player makes
+  // between kills, and the reason the score keeps climbing.
+  if (state.bell.cd <= 0 && state.chainBank >= 900) {
+    const bx = BELL.x - p.x;
+    const by = BELL.y - p.y;
+    const bd = Math.hypot(bx, by) || 1;
+    if (bd > 30) { mx += (bx / bd) * 1.5; my += (by / bd) * 1.5; }
+  }
   // Drift to the nearest pickup when nothing is pressing.
   if (!target || Math.hypot(target.x - p.x, target.y - p.y) > 260) {
     let bestPickup = null;
@@ -197,49 +206,72 @@ function stageEarly(world) {
 }
 
 function stageCover(world) {
-  // Peak density or nothing: the cover is judged against frames holding
-  // 15-25 live entities, so the gate demands a late wave at full crowd
-  // with the chain hot and ember fire in the air. The pilot gathers the
-  // crowd first (holding fire while the wave assembles, as a player
-  // farming a chain would), then opens up into it. Two tiers keep the
-  // staging honest across engines whose float paths diverge.
+  // The cover is the bell moment at peak density: the warden centre-frame
+  // beside the bell with a ×9 chain and thousands at risk in the bank —
+  // or the half-second after the ring, shockwave rolling through a full
+  // crowd. The pilot gathers the crowd first (holding fire while the
+  // wave assembles, as a player farming a chain would), builds the bank,
+  // then flies the money home. Three tiers keep the staging honest
+  // across engines whose float paths diverge.
   const coverPilot = (state) => {
     const input = strongPilot(state);
+    const p = state.player;
     const crowded = state.enemies.some(
-      (e) => Math.hypot(e.x - state.player.x, e.y - state.player.y) < 135,
+      (e) => Math.hypot(e.x - p.x, e.y - p.y) < 135,
     );
     // Gather only on the dense non-boss waves: holding fire in front of
     // the Maw is not farming, it is dying.
     if (!state.boss && state.wave % 4 !== 0 && state.wave >= 9 && state.enemies.length < 20 && !crowded) {
       input.firing = false;
     }
+    // The bank run: chain hot, bank loaded, crowd assembled — go ring.
+    const bellDist = Math.hypot(p.x - BELL.x, p.y - BELL.y);
+    if (state.bell.cd <= 0 && state.multiplier >= 7 && state.chainBank >= 1500
+      && state.enemies.length >= 11 && bellDist > 42) {
+      input.mx = (BELL.x - p.x) / bellDist;
+      input.my = (BELL.y - p.y) / bellDist;
+    }
     return input;
   };
   for (let attempt = 0; attempt < 40; attempt += 1) {
     world.reset();
     world.startWave(9);
-    const strict = attempt < 22;
+    const tier = attempt < 30 ? 0 : attempt < 36 ? 1 : 2;
     const reached = playUntil(world, coverPilot, (s) => {
       const kinds = new Set(s.enemies.map((e) => e.kind));
       const p = s.player;
-      const central = Math.abs(p.x - FIELD.width / 2) < 320 && p.y > 240 && p.y < 540;
-      // The cover must prove the scoring system, not just show it: a high
-      // chain with a risk floater (graze, phase kill, point blank) live
-      // on screen, a bolt stream in flight, and nothing touching the HUD.
-      const riskFloater = s.floaters.some((f) => (
-        f.life > 0.15 && (f.text.includes('GRAZE') || f.text.includes('PHASE') || f.text.includes('POINT'))
-      ));
-      const hudClear = s.enemies.every((e) => !(e.x < 340 && e.y > 590) && !(e.x > 940 && e.y > 590) && e.y > 160);
-      // Risk proof is either a live risk floater or ember fire on screen:
-      // the two almost never share a frame at high chain, and either one
-      // shows the scoring system paying for danger.
-      const densityOk = strict
+      // The hero findable instantly: centre-lower, beside the bell.
+      const central = Math.abs(p.x - FIELD.width / 2) < 300 && p.y > 270 && p.y < 545;
+      const bellDist = Math.hypot(p.x - BELL.x, p.y - BELL.y);
+      // The money moment, either side of the ring: bank loaded and the
+      // warden closing on the bell, or the shockwave mid-roll with the
+      // payout floater live.
+      const bankFloor = tier === 0 ? 2500 : tier === 1 ? 2000 : 1200;
+      // Beside the bell, not on top of it: hero and bell both read, and
+      // no spirit sits on the bell itself.
+      const bellClear = s.enemies.every((e) => Math.hypot(e.x - BELL.x, e.y - BELL.y) > 60);
+      const bellMoment = bellClear && ((bellDist > 60 && bellDist < 195 && s.chainBank >= bankFloor && s.bell.cd <= 0)
+        || (s.bell.ringT > 0.2 && s.lastBanked >= bankFloor && bellDist > 55));
+      // No fresh payout text burying the hero or the bell. (The renderer
+      // caps drawn floaters at seven and clamps them clear of the HUD,
+      // so the gate only guards the two sprites that must read.)
+      const floatersCalm = s.floaters.every((f) => f.life <= 0.2 || Math.hypot(f.x - p.x, f.y - p.y) > 100)
+        && s.floaters.every((f) => f.life <= 0.2 || f.text.includes('BELL') || Math.hypot(f.x - BELL.x, f.y - BELL.y) > 85);
+      // Corners clear of the bottom panels, and at most two spirits
+      // drifting behind the chain-bank panel — a full crowd always has
+      // someone up there, but the panel must not swallow the wave.
+      const panelZone = s.enemies.filter((e) => Math.abs(e.x - FIELD.width / 2) < 300 && e.y < 270).length;
+      const hudClear = panelZone <= 2
+        && s.enemies.every((e) => !(e.x < 340 && e.y > 590) && !(e.x > 940 && e.y > 590) && e.y > 148);
+      const densityOk = tier === 0
         ? (s.wave >= 9 && s.enemies.length >= 16 && kinds.size >= 5 && s.ebullets.length >= 2)
-        : (s.wave >= 8 && s.enemies.length >= 13 && kinds.size >= 4 && s.ebullets.length >= 2);
-      return densityOk && s.waveState === 'active'
-        && (riskFloater || s.ebullets.length >= 3) && central
-        && s.multiplier >= (strict ? 7 : 6) && s.bullets.length >= 6
-        && hudClear && s.score > (strict ? 15000 : 8000) && p.alive;
+        : tier === 1
+          ? (s.wave >= 9 && s.enemies.length >= 14 && kinds.size >= 4 && s.ebullets.length >= 2)
+          : (s.wave >= 8 && s.enemies.length >= 14 && kinds.size >= 4 && s.ebullets.length >= 2);
+      const multFloor = tier === 0 ? 9 : tier === 1 ? 8 : 7;
+      return densityOk && s.waveState === 'active' && bellMoment && central
+        && s.multiplier >= multFloor && s.bullets.length >= (tier === 2 ? 3 : 4) && floatersCalm
+        && hudClear && s.score > (tier === 2 ? 7000 : 11000) && p.alive;
     }, MAX_STEPS);
     if (reached && !world.state.over) return SCREEN_PLAY;
   }
@@ -266,13 +298,13 @@ function stageBoss(world) {
       const bossDist = Math.hypot(s.player.x - s.boss.x, s.player.y - s.boss.y);
       const frameOk = strict
         ? (s.ebullets.length >= 10 && s.enemies.length >= 5
-          && s.boss.y > 250 && s.boss.y < 390 && s.boss.x > 420 && s.boss.x < 860
-          && bossDist > 260 && s.player.y > s.boss.y + 30 && s.player.y < 540
-          && s.player.x > 190 && s.player.x < 1090)
+          && s.boss.y > 260 && s.boss.y < 360 && s.boss.x > 470 && s.boss.x < 810
+          && bossDist > 300 && s.player.y > s.boss.y + 30 && s.player.y < 500
+          && s.player.x > 320 && s.player.x < 1000)
         : (s.ebullets.length >= 5 && s.enemies.length >= 3
-          && s.boss.y > 225 && s.boss.y < 425 && s.boss.x > 380 && s.boss.x < 920
-          && bossDist > 230 && s.player.y > s.boss.y - 40 && s.player.y < 560
-          && s.player.x > 170 && s.player.x < 1110);
+          && s.boss.y > 240 && s.boss.y < 400 && s.boss.x > 420 && s.boss.x < 880
+          && bossDist > 260 && s.player.y > s.boss.y - 20 && s.player.y < 530
+          && s.player.x > 260 && s.player.x < 1060);
       const modeOk = lastResort ? (s.boss.mode === 4 || s.boss.mode === 3) : s.boss.mode === 4;
       if (!(s.wave === 8 && s.player.alive && modeOk
         && s.boss.hp > s.boss.maxHp * 0.12 && frameOk)) return false;

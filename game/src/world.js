@@ -144,8 +144,8 @@ export function createWorld(random) {
   function addScore(base, x, y, label) {
     const gained = Math.round(base * state.multiplier);
     state.score += gained;
-    if (label) floater(x, y - 18, label, '#ffd23a', 21);
-    else if (gained >= 100) floater(x, y - 14, `+${gained}`, '#ffe9b0', 17);
+    if (label) floater(x, y - 20, label, '#ffd23a', 27);
+    else if (gained >= 100) floater(x, y - 16, `+${gained}`, '#ffe9b0', 21);
     if (state.score >= state.nextLifeAt) {
       state.nextLifeAt += 15000;
       if (state.lives < 5) {
@@ -517,6 +517,18 @@ export function createWorld(random) {
     const p = player;
     const enraged = enemy.hp < enemy.maxHp * 0.4;
     enemy.modeT -= STEP;
+    if (enemy.mode === 4) {
+      // Telegraph: hold still on the locked lane, then lunge down it.
+      enemy.vx = 0;
+      enemy.vy = 0;
+      if (enemy.modeT <= 0) {
+        enemy.mode = 3;
+        enemy.modeT = 0.75;
+        enemy.vx = enemy.aimX * 520;
+        enemy.vy = enemy.aimY * 520;
+      }
+      return;
+    }
     if (enemy.mode === 3) {
       // Charge: a straight lunge across the caldera, telegraphed first.
       if (enemy.modeT <= 0) { enemy.mode = 0; enemy.modeT = 1.2; enemy.vx = 0; enemy.vy = 0; }
@@ -557,12 +569,17 @@ export function createWorld(random) {
       }
     }
     if (enraged && enemy.modeT <= 0) {
-      enemy.mode = 3;
-      enemy.modeT = 0.75;
+      // Telegraph first: the Maw locks its lane for 0.55s (mode 4, drawn
+      // as a burning band by the renderer), then lunges down it. A charge
+      // the warden can read is a charge the warden can dodge.
+      enemy.mode = 4;
+      enemy.modeT = 0.55;
       const a = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-      enemy.vx = Math.cos(a) * 520;
-      enemy.vy = Math.sin(a) * 520;
-      floater(enemy.x, enemy.y - 70, 'THE MAW CHARGES', '#ff3b30', 26);
+      enemy.aimX = Math.cos(a);
+      enemy.aimY = Math.sin(a);
+      enemy.vx = 0;
+      enemy.vy = 0;
+      floater(enemy.x, enemy.y + 98, 'THE MAW CHARGES', '#ff3b30', 30);
       events.value |= EV_BIGKILL;
     }
   }
@@ -571,7 +588,7 @@ export function createWorld(random) {
     state.grazes += 1;
     chainKill();
     addScore(10, x, y, '');
-    floater(player.x, player.y - 26, 'GRAZE', '#3affc8', 16);
+    floater(player.x, player.y - 30, 'GRAZE +10', '#3affc8', 22);
     burst(player.x, player.y, '#3affc8', 4, 120, 2.5, 0.25);
     events.value |= EV_GRAZE;
   }

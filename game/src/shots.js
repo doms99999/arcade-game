@@ -161,8 +161,8 @@ function stageEarly(world) {
         return d > pool.r * s.lavaScale + 30;
       });
       const kinds = new Set(s.enemies.map((e) => e.kind));
-      return s.wave === 2 && s.waveState === 'active' && s.enemies.length >= 5
-        && kinds.size >= 2 && s.bullets.length >= 4 && s.kills >= 6 && clearOfLava;
+      return s.wave === 2 && s.waveState === 'active' && s.enemies.length >= 7
+        && kinds.size >= 2 && s.bullets.length >= 5 && s.kills >= 6 && clearOfLava;
     }, 60 * 60);
     if (reached && world.state.wave === 2) return SCREEN_PLAY;
   }
@@ -170,7 +170,7 @@ function stageEarly(world) {
 }
 
 function stageCover(world) {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  for (let attempt = 0; attempt < 24; attempt += 1) {
     world.reset();
     const reached = playUntil(world, strongPilot, (s) => {
       const kinds = new Set(s.enemies.map((e) => e.kind));
@@ -180,12 +180,15 @@ function stageCover(world) {
       // chain with a risk floater (graze, phase kill, point blank) live
       // on screen, a bolt stream in flight, and nothing touching the HUD.
       const riskFloater = s.floaters.some((f) => (
-        f.life > 0.35 && (f.text.includes('GRAZE') || f.text.includes('PHASE') || f.text.includes('POINT'))
+        f.life > 0.15 && (f.text.includes('GRAZE') || f.text.includes('PHASE') || f.text.includes('POINT'))
       ));
-      const hudClear = s.enemies.every((e) => !(e.x < 300 && e.y > 620) && e.y > 150);
+      const hudClear = s.enemies.every((e) => !(e.x < 340 && e.y > 600) && !(e.x > 940 && e.y > 600) && e.y > 150);
+      // Risk proof is either a live risk floater or ember fire on screen:
+      // the two almost never share a frame at high chain, and either one
+      // shows the scoring system paying for danger.
       return s.wave >= 7 && s.waveState === 'active' && s.enemies.length >= 9
-        && kinds.size >= 4 && s.ebullets.length >= 2 && central
-        && s.multiplier >= 7 && riskFloater && s.bullets.length >= 5
+        && kinds.size >= 4 && (riskFloater || s.ebullets.length >= 2) && central
+        && s.multiplier >= 7 && s.bullets.length >= 5
         && hudClear && s.score > 6000 && p.alive;
     }, MAX_STEPS);
     if (reached && !world.state.over) return SCREEN_PLAY;
@@ -194,20 +197,37 @@ function stageCover(world) {
 }
 
 function stageBoss(world) {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
     world.reset();
     // Run in from wave 6 so the score, weapon and chain on the HUD are
     // earned by play, not staged numbers.
     world.startWave(6);
+    // Two tiers: the strict frame first (warden clear below the Maw, lane
+    // crossing open caldera), then a looser one that still guarantees the
+    // telegraph, a visible warden and ember fire. Float paths differ
+    // between engines, so a single brittle gate can starve in one of them.
+    const strict = attempt < 16;
     const reached = playUntil(world, strongPilot, (s) => {
-      if (!(s.wave === 8 && s.boss && s.player.alive && s.boss.hp < s.boss.maxHp * 0.8
-        && s.boss.hp > s.boss.maxHp * 0.45 && s.ebullets.length >= 8
-        && s.enemies.length >= 3 && s.boss.y > 245)) return false;
+      // The canonical boss frame is the telegraph: enraged, lane locked,
+      // ember fire in flight — the fight at its most readable. The warden
+      // stands clear of the Maw so the lane crosses open caldera.
+      if (!s.boss) return false;
+      const bossDist = Math.hypot(s.player.x - s.boss.x, s.player.y - s.boss.y);
+      const frameOk = strict
+        ? (s.ebullets.length >= 5 && s.enemies.length >= 3
+          && s.boss.y > 245 && s.boss.y < 380 && s.boss.x > 380 && s.boss.x < 920
+          && bossDist > 210 && s.player.y > 240 && s.player.y < 560
+          && s.player.x > 200 && s.player.x < 1080 && s.player.y > s.boss.y - 30)
+        : (s.ebullets.length >= 3 && s.enemies.length >= 2
+          && s.boss.y > 220 && s.boss.y < 430 && bossDist > 170
+          && s.player.y > 190 && s.player.y < 580 && s.player.x > 160 && s.player.x < 1120);
+      if (!(s.wave === 8 && s.player.alive && s.boss.mode === 4
+        && s.boss.hp > s.boss.maxHp * 0.12 && frameOk)) return false;
       // The warden's bolts should be flying at the Maw, not past it.
       const toBoss = Math.atan2(s.boss.y - s.player.y, s.boss.x - s.player.x);
       let diff = Math.abs(toBoss - s.player.angle) % (Math.PI * 2);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      return diff < 0.35 && s.bullets.length >= 4;
+      return diff < (strict ? 0.35 : 0.55) && s.bullets.length >= (strict ? 4 : 3);
     }, MAX_STEPS);
     if (reached && !world.state.over) {
       world.state.lives = Math.min(world.state.lives, 2);

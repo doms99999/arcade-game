@@ -26,20 +26,25 @@ bleed away if you hesitate.
   the brave. Taking a hit resets the chain and drops a weapon level.
 - **Readable escalation:** each spirit debuts with a banner and a spawn
   ring; snipers draw their aim line, dashers paint their lunge path, and
-  from wave 3 every wave carries a rotating modifier — ash storm winds,
-  swelling lava pools, or ember rain with warning rings. Twelve waves are
-  hand-tuned; past them the mountain keeps scaling, endless.
-- **The caldera fights too:** lava pools burn spirits and warden alike, so
-  baiting a bulwark into the glow is a real tactic; the Ashen Maw charges
-  when wounded.
-- **Arcade-complete:** score huge at the top, lives in the top-left corner,
-  wave at the top-right, boss health bar, wave banners, pause, and a game
-  over that names what destroyed you and breaks down wave, kills, best
-  chain, accuracy, grazes and time. R restarts the same frame.
-- **Feel:** same-frame controls with a tiny true hitbox (the white core),
-  hit-stop on big kills, screen shake, dash trails, floating score text,
-  and synthesized WebAudio sound — a pentatonic bass pulse under every
-  wave, no audio files.
+  the Ashen Maw locks a burning charge lane across the caldera before it
+  lunges, so every death has a visible cause. From wave 3 every wave
+  carries a rotating modifier — ash storm winds, swelling lava pools, or
+  ember rain with warning rings. Twelve waves are hand-tuned; past them
+  the mountain keeps scaling, endless.
+- **The caldera fights too:** basalt-rimmed lava pools burn spirits and
+  warden alike, so baiting a bulwark into the glow is a real tactic; the
+  Ashen Maw charges when wounded, telegraphed by its lane.
+- **Arcade-complete:** boxed HUD panels — score huge top-centre, lives
+  top-left, wave and spirits-remaining top-right — a segmented ×1–×9
+  graze-chain bar with graze/kill counts at bottom-centre, a thick
+  segmented boss health bar with phase readout, wave banners, pause, and
+  a game over that names what destroyed you and breaks down wave, kills,
+  best chain, accuracy, grazes and time. R restarts the same frame.
+- **Feel:** same-frame controls with a tiny true hitbox (the white core
+  inside a neon warden ring), hit-stop on big kills, screen shake, dash
+  trails, outlined floating score text, a centred banner when the chain
+  runs hot, and synthesized WebAudio sound — a pentatonic bass pulse
+  under every wave, no audio files.
 
 ## Controls
 

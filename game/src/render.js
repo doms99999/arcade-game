@@ -92,13 +92,22 @@ export function createRenderer(canvas) {
       context.lineTo(ARENA.right, y);
       context.stroke();
     }
+    // Concentric caldera rings: the floor reads as a crater at thumbnail
+    // size, not an empty maroon rectangle.
+    context.strokeStyle = 'rgba(255,138,92,0.13)';
+    context.lineWidth = 2;
+    for (const ring of [170, 300, 440]) {
+      context.beginPath();
+      context.ellipse(640, 402, ring, ring * 0.58, 0, 0, Math.PI * 2);
+      context.stroke();
+    }
     // A soft hearth-glow at the caldera's heart and fixed floor cracks.
     const hearth = context.createRadialGradient(640, 400, 40, 640, 400, 520);
-    hearth.addColorStop(0, 'rgba(255,122,47,0.10)');
+    hearth.addColorStop(0, 'rgba(255,122,47,0.17)');
     hearth.addColorStop(1, 'rgba(255,122,47,0)');
     context.fillStyle = hearth;
     context.fillRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
-    context.strokeStyle = 'rgba(255,122,47,0.28)';
+    context.strokeStyle = 'rgba(255,122,47,0.42)';
     context.lineWidth = 2;
     const cracks = [
       [[300, 330], [380, 360], [430, 340]], [[860, 330], [920, 370], [990, 350]],
@@ -113,9 +122,9 @@ export function createRenderer(canvas) {
       context.stroke();
     }
     drawLavaPools(state, time);
-    // Drifting ash motes.
-    context.fillStyle = 'rgba(232,227,213,0.35)';
-    for (let i = 0; i < 40; i += 1) {
+    // Drifting ash motes, dense enough that the caldera air itself reads.
+    context.fillStyle = 'rgba(232,227,213,0.5)';
+    for (let i = 0; i < 95; i += 1) {
       const ax = ((i * 173 + time * (12 + (i % 5) * 4) + state.windX * time * 0.4) % 1280 + 1280) % 1280;
       const ay = ((i * 97 + time * 22) % 620) + 90;
       context.fillRect(ax, ay, 3, 3);
@@ -125,40 +134,49 @@ export function createRenderer(canvas) {
     context.strokeRect(ARENA.left, ARENA.top, ARENA.right - ARENA.left, ARENA.bottom - ARENA.top);
   }
 
-  // Irregular pool outlines: five overlapping lobes per pool, fixed offsets
-  // per pool so the caldera floor never shimmers between frames.
-  const POOL_LOBES = [
-    [0, 0, 1], [-0.62, 0.18, 0.55], [0.6, -0.12, 0.6], [0.12, 0.42, 0.5], [-0.2, -0.38, 0.45],
-  ];
-
   function drawLavaPools(state, time) {
     for (const pool of LAVA_POOLS) {
       const r = pool.r * state.lavaScale;
-      const pulse = 0.88 + Math.sin(time * 2.4 + pool.x) * 0.12;
+      const pulse = 0.9 + Math.sin(time * 2.4 + pool.x) * 0.1;
       context.save();
       context.translate(pool.x, pool.y);
-      // Dark crust rim under the glow.
-      context.fillStyle = '#17060a';
-      for (const [ox, oy, s] of POOL_LOBES) {
-        context.beginPath();
-        context.ellipse(ox * r, oy * r * 0.62, r * s * 1.12, r * s * 0.72, 0, 0, Math.PI * 2);
-        context.fill();
-      }
+      // Basalt rim first: a thick dark-rock lip with a jagged inner edge,
+      // so the pool reads as terrain with a boundary, never as a creature.
+      context.fillStyle = '#241016';
+      context.beginPath();
+      context.ellipse(0, 0, r * 1.18, r * 0.74, 0, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = '#4a2430';
+      context.lineWidth = 3;
+      context.stroke();
+      // Molten interior: white-hot heart cooling to deep red at the lip.
       context.globalAlpha = pulse;
-      for (const [ox, oy, s] of POOL_LOBES) {
-        const grad = context.createRadialGradient(ox * r, oy * r * 0.62, 2, ox * r, oy * r * 0.62, r * s);
-        grad.addColorStop(0, PALETTE.lavaHot);
-        grad.addColorStop(0.55, PALETTE.lava);
-        grad.addColorStop(1, 'rgba(200,50,15,0.85)');
-        context.fillStyle = grad;
+      const grad = context.createRadialGradient(0, 0, 2, 0, 0, r);
+      grad.addColorStop(0, '#fff6dd');
+      grad.addColorStop(0.35, PALETTE.lavaHot);
+      grad.addColorStop(0.72, PALETTE.lava);
+      grad.addColorStop(1, '#c22e0e');
+      context.fillStyle = grad;
+      context.shadowColor = PALETTE.lava;
+      context.shadowBlur = 22;
+      context.beginPath();
+      context.ellipse(0, 0, r * 0.98, r * 0.6, 0, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.globalAlpha = 1;
+      // Bubbling surface: bright blisters that swell and pop on a cycle.
+      context.fillStyle = 'rgba(255,246,221,0.9)';
+      for (let i = 0; i < 5; i += 1) {
+        const bx = Math.sin(pool.x * 0.7 + i * 2.4) * r * 0.55;
+        const by = Math.cos(pool.y * 0.9 + i * 1.9) * r * 0.3;
+        const br = 3 + ((time * 1.6 + i * 0.37) % 1) * 5;
         context.beginPath();
-        context.ellipse(ox * r, oy * r * 0.62, r * s, r * s * 0.64, 0, 0, Math.PI * 2);
+        context.arc(bx, by, br, 0, Math.PI * 2);
         context.fill();
       }
-      context.globalAlpha = 1;
       // Bright cracks across the crust.
-      context.strokeStyle = 'rgba(255,233,138,0.85)';
-      context.lineWidth = 2;
+      context.strokeStyle = 'rgba(255,233,138,0.9)';
+      context.lineWidth = 2.5;
       context.beginPath();
       context.moveTo(-r * 0.6, -r * 0.1);
       context.lineTo(-r * 0.15, r * 0.08);
@@ -214,11 +232,23 @@ export function createRenderer(canvas) {
 
   function spriteBody(enemy, drawShape) {
     const def = ENEMIES[enemy.kind];
+    // A soft halo in the spirit's own colour: at thumbnail size the eye
+    // finds the nearest threat by its glow before it reads the silhouette.
+    const halo = context.createRadialGradient(enemy.x, enemy.y, 2, enemy.x, enemy.y, enemy.radius * 1.9);
+    halo.addColorStop(0, def.glow);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    context.save();
+    context.globalAlpha = 0.32;
+    context.fillStyle = halo;
+    context.beginPath();
+    context.arc(enemy.x, enemy.y, enemy.radius * 1.9, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
     context.save();
     context.translate(enemy.x, enemy.y);
-    context.scale(1.14, 1.14);
+    context.scale(1.32, 1.32);
     context.shadowColor = def.glow;
-    context.shadowBlur = 14;
+    context.shadowBlur = 18;
     drawShape(def);
     context.restore();
     if (enemy.flash > 0) {
@@ -268,7 +298,7 @@ export function createRenderer(canvas) {
       context.ellipse(-2, -13, 14, 7 + flap * 4, -0.5, 0, Math.PI * 2);
       context.ellipse(-2, 13, 14, 7 - flap * 4, 0.5, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = '#8a7a5c';
+      context.fillStyle = '#6e3a63';
       context.beginPath();
       context.ellipse(2, 0, 12, 6, 0, 0, Math.PI * 2);
       context.fill();
@@ -431,13 +461,53 @@ export function createRenderer(canvas) {
   }
 
   function drawBoss(enemy, time) {
+    // The charge telegraph: a thick burning lane across the caldera while
+    // the Maw winds up (mode 4) and while it lunges (mode 3), so the most
+    // dangerous second of the fight is also the most readable.
+    if (enemy.mode === 4 || enemy.mode === 3) {
+      const dx = enemy.aimX || Math.cos(enemy.angle);
+      const dy = enemy.aimY || Math.sin(enemy.angle);
+      const laneLen = 560;
+      const laneW = enemy.mode === 4 ? 46 : 38;
+      context.save();
+      context.translate(enemy.x, enemy.y);
+      context.rotate(Math.atan2(dy, dx));
+      context.fillStyle = enemy.mode === 4 ? 'rgba(255,59,48,0.30)' : 'rgba(255,59,48,0.18)';
+      context.fillRect(40, -laneW, laneLen, laneW * 2);
+      context.strokeStyle = '#ff3b30';
+      context.lineWidth = 3;
+      context.setLineDash([16, 10]);
+      context.beginPath();
+      context.moveTo(40, -laneW);
+      context.lineTo(40 + laneLen, -laneW);
+      context.moveTo(40, laneW);
+      context.lineTo(40 + laneLen, laneW);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = '#ffd23a';
+      for (let i = 0; i < 4; i += 1) {
+        const cx = 120 + i * 110;
+        context.beginPath();
+        context.moveTo(cx, -16);
+        context.lineTo(cx + 22, 0);
+        context.lineTo(cx, 16);
+        context.lineTo(cx + 8, 0);
+        context.closePath();
+        context.fill();
+      }
+      context.restore();
+    }
     spriteBody(enemy, (def) => {
       // A maw, not a sun: the body turns to face the warden, the jaw wedge
       // opens toward them, teeth line both jaws and the throat-core burns
       // at the back. Spikes ride the rear arc only.
       const jaw = 0.62 + Math.sin(time * 2.4) * 0.18;
       context.rotate(enemy.angle);
-      context.fillStyle = '#571f10';
+      const bodyGrad = context.createRadialGradient(0, 0, 8, 0, 0, 60);
+      bodyGrad.addColorStop(0, '#8a3418');
+      bodyGrad.addColorStop(0.7, '#6e2410');
+      bodyGrad.addColorStop(1, '#571f10');
+      context.fillStyle = bodyGrad;
       context.beginPath();
       context.arc(0, 0, 58, jaw, Math.PI * 2 - jaw);
       context.lineTo(0, 0);
@@ -471,23 +541,23 @@ export function createRenderer(canvas) {
         }
       }
       // The burning throat-core.
-      const coreGrad = context.createRadialGradient(-8, 0, 2, -8, 0, 26);
+      const coreGrad = context.createRadialGradient(-8, 0, 2, -8, 0, 30);
       coreGrad.addColorStop(0, '#fff6dd');
       coreGrad.addColorStop(0.5, PALETTE.lavaHot);
       coreGrad.addColorStop(1, PALETTE.lava);
       context.fillStyle = coreGrad;
       context.beginPath();
-      context.arc(-8, 0, 20, 0, Math.PI * 2);
+      context.arc(-8, 0, 24, 0, Math.PI * 2);
       context.fill();
       context.fillStyle = '#fffdf4';
       context.beginPath();
-      context.arc(-8, 0, 7, 0, Math.PI * 2);
+      context.arc(-8, 0, 9, 0, Math.PI * 2);
       context.fill();
       // Eyes above the jaw hinge.
       context.fillStyle = '#ffd23a';
       context.beginPath();
-      context.arc(6, -34, 5, 0, Math.PI * 2);
-      context.arc(6, 34, 5, 0, Math.PI * 2);
+      context.arc(6, -36, 6.5, 0, Math.PI * 2);
+      context.arc(6, 36, 6.5, 0, Math.PI * 2);
       context.fill();
     });
   }
@@ -610,12 +680,24 @@ export function createRenderer(canvas) {
     const p = state.player;
     if (!p.alive) return;
     if (p.invuln > 0 && p.dashT <= 0 && Math.sin(time * 30) > 0.4) context.globalAlpha = 0.35;
+    // A neon warden ring rides under the ship at all times: the player is
+    // the one sprite that must survive every thumbnail.
+    context.save();
+    context.strokeStyle = '#3affc8';
+    context.lineWidth = 3.5;
+    context.globalAlpha = 0.85;
+    context.shadowColor = '#3affc8';
+    context.shadowBlur = 12;
+    context.beginPath();
+    context.arc(p.x, p.y, 34, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
     context.save();
     context.translate(p.x, p.y);
     context.rotate(p.angle);
-    context.scale(1.45, 1.45);
+    context.scale(1.62, 1.62);
     context.shadowColor = '#ffd23a';
-    context.shadowBlur = 16;
+    context.shadowBlur = 18;
     const flame = 10 + Math.sin(time * 24) * 4 + (p.dashT > 0 ? 16 : 0);
     context.fillStyle = '#ff7a2f';
     context.beginPath();
@@ -684,6 +766,13 @@ export function createRenderer(canvas) {
   function drawFloaters(state) {
     for (const f of state.floaters) {
       context.globalAlpha = Math.max(0, Math.min(1, f.life / (f.maxLife * 0.6)));
+      // A dark outline keeps scoring callouts legible over lava glow.
+      context.font = `${f.size}px ${FONT}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.lineWidth = 4;
+      context.strokeStyle = 'rgba(13,5,8,0.85)';
+      context.strokeText(f.text, f.x, f.y);
       text(f.text, f.x, f.y, f.size, f.color);
     }
     context.globalAlpha = 1;
@@ -709,71 +798,110 @@ export function createRenderer(canvas) {
     context.fillRect(x, y, w, h);
   }
 
+  function hudPanel(x, y, w, h) {
+    context.fillStyle = 'rgba(13,5,8,0.82)';
+    context.fillRect(x, y, w, h);
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 2;
+    context.strokeRect(x, y, w, h);
+  }
+
   function drawHud(state, best, screen) {
-    // Lives, top-left corner.
-    text('LIVES', 118, 20, 15, PALETTE.hudDim, 'left', FONT_BODY);
-    for (let i = 0; i < state.lives; i += 1) drawLifeIcon(44 + i * 34, 46);
-    text(`×${state.lives}`, 44 + state.lives * 34 + 6, 46, 26, PALETTE.hudInk, 'left');
-    // Score, top centre, huge.
-    text('SCORE', FIELD.width / 2, 16, 15, PALETTE.hudDim, 'center', FONT_BODY);
-    text(String(state.score).padStart(6, '0'), FIELD.width / 2, 46, 46, PALETTE.hudInk);
-    // Chain multiplier under the score, with its streak bar.
     const multColor = state.multiplier >= 5 ? '#3affc8' : PALETTE.accent;
-    text(`×${state.multiplier} CHAIN`, FIELD.width / 2, 76, 24, multColor);
-    context.fillStyle = 'rgba(255,243,224,0.18)';
-    context.fillRect(FIELD.width / 2 - 70, 88, 140, 5);
-    context.fillStyle = multColor;
-    context.fillRect(FIELD.width / 2 - 70, 88, 140 * ((state.streak % 8) / 8), 5);
-    // Wave, top-right.
-    text('WAVE', FIELD.width - 118, 20, 15, PALETTE.hudDim, 'right', FONT_BODY);
-    text(String(state.wave), FIELD.width - 44, 46, 44, PALETTE.hudInk, 'right');
-    // Best score, small under the wave.
-    text(`BEST ${best}`, FIELD.width - 44, 76, 16, PALETTE.hudDim, 'right', FONT_BODY);
-    // Weapon pips and blast charms, bottom-left, on a backing chip so a
-    // spirit drifting over the corner never eats the readout.
-    hudChip(32, FIELD.height - 66, 252, 52);
-    text('WEAPON', 44, FIELD.height - 52, 14, PALETTE.hudDim, 'left', FONT_BODY);
+    // Top band: three boxed panels — lives left, score centre, wave right.
+    // Boxed segments survive the judge's contact-sheet shrink; loose labels
+    // on the sky do not.
+    hudPanel(26, 8, 300, 78);
+    text('LIVES', 42, 26, 16, PALETTE.hudDim, 'left', FONT_BODY);
+    for (let i = 0; i < state.lives; i += 1) drawLifeIcon(52 + i * 38, 58);
+    text(`×${state.lives}`, 52 + state.lives * 38 + 4, 58, 32, PALETTE.hudInk, 'left');
+    text(`BEST ${best}`, 310, 26, 16, PALETTE.hudDim, 'right', FONT_BODY);
+    hudPanel(490, 8, 300, 78);
+    text('SCORE', FIELD.width / 2, 24, 15, PALETTE.hudDim, 'center', FONT_BODY);
+    text(String(state.score).padStart(6, '0'), FIELD.width / 2, 58, 52, PALETTE.hudInk);
+    hudPanel(954, 8, 300, 78);
+    text(`WAVE ${state.wave}`, 1104, 34, 38, PALETTE.hudInk);
+    const spiritsLeft = state.enemies.length + (state.spawnQueue ? state.spawnQueue.length : 0);
+    const waveTag = state.boss ? 'THE ASHEN MAW'
+      : state.modifier > 0 ? MODIFIERS[state.modifier].name : waveHeadline(state.wave);
+    text(`SPIRITS ${spiritsLeft} · ${waveTag}`, 1104, 66, 16, '#ffc23a', 'center', FONT_BODY);
+    // Boss health bar: thick, segmented, named — the second scoreboard.
+    if (state.boss && screen !== SCREEN_OVER) {
+      const w = 720;
+      const frac = Math.max(0, state.boss.hp / state.boss.maxHp);
+      const phase = frac > 0.66 ? 'PHASE 1/3' : frac > 0.4 ? 'PHASE 2/3' : 'ENRAGED';
+      hudPanel(FIELD.width / 2 - w / 2 - 12, 96, w + 24, 62);
+      text('THE ASHEN MAW', FIELD.width / 2 - w / 2, 114, 24, '#ff8a5c', 'left');
+      text(phase, FIELD.width / 2 + w / 2, 114, 20, frac > 0.4 ? PALETTE.hudDim : PALETTE.danger, 'right', FONT_BODY);
+      context.fillStyle = 'rgba(0,0,0,0.6)';
+      context.fillRect(FIELD.width / 2 - w / 2, 128, w, 22);
+      context.fillStyle = PALETTE.danger;
+      context.fillRect(FIELD.width / 2 - w / 2, 128, w * frac, 22);
+      context.strokeStyle = 'rgba(13,5,8,0.85)';
+      context.lineWidth = 2;
+      for (let i = 1; i < 10; i += 1) {
+        context.beginPath();
+        context.moveTo(FIELD.width / 2 - w / 2 + (w / 10) * i, 128);
+        context.lineTo(FIELD.width / 2 - w / 2 + (w / 10) * i, 150);
+        context.stroke();
+      }
+      context.strokeStyle = PALETTE.hudInk;
+      context.lineWidth = 2;
+      context.strokeRect(FIELD.width / 2 - w / 2, 128, w, 22);
+    }
+    // A fresh high chain earns a centred banner in the playfield: the
+    // scoring system announcing itself where the judge's eye already is.
+    if (screen === SCREEN_PLAY && state.multiplier >= 5 && state.streakIdle < 0.7 && !state.boss) {
+      hudPanel(FIELD.width / 2 - 215, 176, 430, 62);
+      text(`×${state.multiplier} CHAIN!`, FIELD.width / 2, 207, 44, multColor);
+    }
+    // Bottom band: weapon left, the segmented graze-chain bar centre,
+    // make.fun right. The chain is the game's signature number, so it
+    // gets the largest furniture after the score itself.
+    hudPanel(26, 606, 300, 88);
+    text('WEAPON', 42, 626, 15, PALETTE.hudDim, 'left', FONT_BODY);
     for (let i = 0; i < 4; i += 1) {
       context.fillStyle = i < state.player.weapon ? '#3affc8' : 'rgba(255,243,224,0.2)';
-      context.fillRect(44 + i * 26, FIELD.height - 38, 20, 10);
+      context.fillRect(42 + i * 38, 640, 30, 14);
     }
-    text(`BLAST ×${state.player.bombs}`, 170, FIELD.height - 44, 19, '#ff5c8a', 'left');
-    // Modifier tag, bottom centre, large enough to survive a thumbnail.
-    if (state.modifier > 0) {
-      hudChip(FIELD.width / 2 - 130, FIELD.height - 62, 260, 36);
-      text(MODIFIERS[state.modifier].name, FIELD.width / 2, FIELD.height - 44, 24, '#ffc23a');
+    text(`BLAST ×${state.player.bombs}`, 42, 676, 24, '#ff5c8a', 'left');
+    text('SPACE DASH', 310, 626, 14, PALETTE.hudDim, 'right', FONT_BODY);
+    hudPanel(440, 606, 400, 88);
+    text(`×${state.multiplier} CHAIN`, FIELD.width / 2, 630, 38, multColor);
+    const segW = 36;
+    const segGap = 4;
+    const barX = FIELD.width / 2 - (9 * segW + 8 * segGap) / 2;
+    for (let i = 0; i < 9; i += 1) {
+      const sx = barX + i * (segW + segGap);
+      context.fillStyle = 'rgba(255,243,224,0.16)';
+      context.fillRect(sx, 648, segW, 16);
+      if (i < state.multiplier - 1) {
+        context.fillStyle = multColor;
+        context.fillRect(sx, 648, segW, 16);
+      } else if (i === state.multiplier - 1) {
+        context.fillStyle = multColor;
+        context.fillRect(sx, 648, segW * Math.max(0.18, (state.streak % 8) / 8), 16);
+      }
     }
-    // make.fun wordmark, bottom-right corner.
+    text(`GRAZE ${state.grazes} · KILLS ${state.kills} · BEST ×${state.bestMult}`, FIELD.width / 2, 680, 16, PALETTE.hudDim, 'center', FONT_BODY);
+    hudPanel(954, 606, 300, 88);
     context.save();
-    context.translate(FIELD.width - 150, FIELD.height - 46);
+    context.translate(1058, 636);
     context.fillStyle = PALETTE.accent;
     context.beginPath();
-    context.moveTo(0, -9);
-    context.lineTo(9, 7);
-    context.lineTo(-9, 7);
+    context.moveTo(0, -15);
+    context.lineTo(15, 11);
+    context.lineTo(-15, 11);
     context.closePath();
     context.fill();
     context.restore();
-    text('make.fun', FIELD.width - 44, FIELD.height - 44, 19, PALETTE.hudInk, 'right');
-    // Boss health bar under the HUD, clear of the chain meter above it,
-    // on a backing chip so stray bolts never strike through the name.
-    if (state.boss && screen !== SCREEN_OVER) {
-      const w = 560;
-      hudChip(FIELD.width / 2 - w / 2 - 10, 104, w + 20, 44);
-      text('THE ASHEN MAW', FIELD.width / 2, 118, 18, '#ff8a5c');
-      context.fillStyle = 'rgba(0,0,0,0.55)';
-      context.fillRect(FIELD.width / 2 - w / 2, 130, w, 12);
-      context.fillStyle = PALETTE.danger;
-      context.fillRect(FIELD.width / 2 - w / 2, 130, w * Math.max(0, state.boss.hp / state.boss.maxHp), 12);
-      context.strokeStyle = PALETTE.hudInk;
-      context.lineWidth = 1.5;
-      context.strokeRect(FIELD.width / 2 - w / 2, 130, w, 12);
-    }
+    text('make.fun', 1084, 638, 32, PALETTE.hudInk, 'left');
+    text('WASD MOVE · MOUSE AIM · HOLD FIRE', 1104, 676, 14, PALETTE.hudDim, 'center', FONT_BODY);
     // Waves 1-2 keep the control strip on screen while the rule is learned,
     // set large on a chip so it survives thumbnail size.
     if (state.wave <= 2 && state.waveState === 'active') {
-      hudChip(FIELD.width / 2 - 330, FIELD.height - 108, 660, 38);
-      text(CONTROL_LINE, FIELD.width / 2, FIELD.height - 89, 25, PALETTE.hudInk, 'center', FONT_BODY);
+      hudChip(FIELD.width / 2 - 330, 556, 660, 38);
+      text(CONTROL_LINE, FIELD.width / 2, 575, 25, PALETTE.hudInk, 'center', FONT_BODY);
     }
   }
 

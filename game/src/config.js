@@ -42,10 +42,10 @@ export const KIND_BOSS = 7;
 
 export const ENEMIES = [
   { name: 'Ember Imp', hp: 2, speed: 118, radius: 17, score: 60, color: '#ff7a2f', glow: '#ffb03a' },
-  { name: 'Ash Moth', hp: 2, speed: 96, radius: 18, score: 90, color: '#e8e3d5', glow: '#fff6dd' },
+  { name: 'Ash Moth', hp: 2, speed: 96, radius: 18, score: 90, color: '#ffb3e2', glow: '#ffd6f2' },
   { name: 'Cinder Splitter', hp: 5, speed: 62, radius: 26, score: 150, color: '#ffb03a', glow: '#ffd23a' },
   { name: 'Cinder Shard', hp: 1, speed: 196, radius: 10, score: 30, color: '#ffd23a', glow: '#ffe98a' },
-  { name: 'Smoke Sniper', hp: 4, speed: 74, radius: 20, score: 180, color: '#b8c4d4', glow: '#e6eef8' },
+  { name: 'Smoke Sniper', hp: 4, speed: 74, radius: 20, score: 180, color: '#9fd8ff', glow: '#d8f2ff' },
   { name: 'Magma Dasher', hp: 3, speed: 88, radius: 18, score: 200, color: '#ff3b30', glow: '#ff8a5c' },
   { name: 'Obsidian Bulwark', hp: 16, speed: 40, radius: 32, score: 350, color: '#8a5cff', glow: '#c4a6ff' },
   { name: 'The Ashen Maw', hp: 260, speed: 52, radius: 58, score: 3000, color: '#ff5c1f', glow: '#ffc23a' },
